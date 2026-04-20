@@ -1,0 +1,192 @@
+package repository
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
+
+	"recipe-shelf/internal/model"
+)
+
+// ErrDuplicate is returned when a recipe with the same normalized URL already exists.
+var ErrDuplicate = errors.New("recipe already exists")
+
+// ErrNotFound is returned when a recipe is not found by its ID.
+var ErrNotFound = errors.New("recipe not found")
+
+// ExtractionResult holds the data returned by the extraction pipeline.
+type ExtractionResult struct {
+	Title       *string
+	Summary     *string
+	ImageURL    *string
+	SiteName    *string
+	Ingredients []string
+	Steps       []string
+}
+
+type RecipeRepo struct {
+	db *sqlx.DB
+}
+
+func New(db *sqlx.DB) *RecipeRepo {
+	return &RecipeRepo{db: db}
+}
+
+// Create inserts a new recipe. Returns ErrDuplicate if normalized_url already exists.
+func (r *RecipeRepo) Create(recipe *model.Recipe) error {
+	recipe.ID = uuid.New()
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := r.db.Exec(`
+		INSERT INTO recipes (id, url, normalized_url, status, source_type, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`, recipe.ID, recipe.URL, recipe.NormalizedURL, model.StatusQueued, recipe.SourceType, now, now)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return ErrDuplicate
+		}
+		return fmt.Errorf("insert recipe: %w", err)
+	}
+	return nil
+}
+
+// FindByID returns a recipe by its UUID. Returns ErrNotFound if it doesn't exist.
+func (r *RecipeRepo) FindByID(id uuid.UUID) (*model.Recipe, error) {
+	var recipe model.Recipe
+	err := r.db.Get(&recipe, `
+		SELECT id, url, normalized_url, status, source_type,
+		       title, summary, image_url, ingredients, steps,
+		       site_name, extracted_at, error_message, created_at, updated_at
+		FROM recipes WHERE id = ?
+	`, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find recipe by id: %w", err)
+	}
+	return &recipe, nil
+}
+
+// FindByNormalizedURL returns a recipe by its normalized URL, or ErrNotFound.
+func (r *RecipeRepo) FindByNormalizedURL(normalizedURL string) (*model.Recipe, error) {
+	var recipe model.Recipe
+	err := r.db.Get(&recipe, `
+		SELECT id, url, normalized_url, status, source_type,
+		       title, summary, image_url, ingredients, steps,
+		       site_name, extracted_at, error_message, created_at, updated_at
+		FROM recipes WHERE normalized_url = ?
+	`, normalizedURL)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find recipe by normalized url: %w", err)
+	}
+	return &recipe, nil
+}
+
+// List returns all recipes ordered by created_at descending (newest first).
+func (r *RecipeRepo) List() ([]model.Recipe, error) {
+	var recipes []model.Recipe
+	err := r.db.Select(&recipes, `
+		SELECT id, url, normalized_url, status, source_type,
+		       title, summary, image_url, ingredients, steps,
+		       site_name, extracted_at, error_message, created_at, updated_at
+		FROM recipes
+		ORDER BY created_at DESC
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("list recipes: %w", err)
+	}
+	return recipes, nil
+}
+
+// ClaimQueued atomically claims one queued recipe for processing.
+// Returns ErrNotFound if no queued recipes are available.
+func (r *RecipeRepo) ClaimQueued() (*model.Recipe, error) {
+	var recipe model.Recipe
+	err := r.db.Get(&recipe, `
+		UPDATE recipes
+		SET status = 'processing',
+		    updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+		WHERE id = (
+			SELECT id FROM recipes
+			WHERE status = 'queued'
+			ORDER BY created_at ASC
+			LIMIT 1
+		)
+		RETURNING id, url, normalized_url, status, source_type,
+		          title, summary, image_url, ingredients, steps,
+		          site_name, extracted_at, error_message, created_at, updated_at
+	`)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("claim queued recipe: %w", err)
+	}
+	return &recipe, nil
+}
+
+// UpdateExtracted writes extraction results and sets status to 'ready'.
+func (r *RecipeRepo) UpdateExtracted(id uuid.UUID, result ExtractionResult) error {
+	ingredients, err := json.Marshal(result.Ingredients)
+	if err != nil {
+		return fmt.Errorf("marshal ingredients: %w", err)
+	}
+	steps, err := json.Marshal(result.Steps)
+	if err != nil {
+		return fmt.Errorf("marshal steps: %w", err)
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err = r.db.Exec(`
+		UPDATE recipes
+		SET status        = 'ready',
+		    title         = ?,
+		    summary       = ?,
+		    image_url     = ?,
+		    site_name     = ?,
+		    ingredients   = ?,
+		    steps         = ?,
+		    error_message = NULL,
+		    extracted_at  = ?,
+		    updated_at    = ?
+		WHERE id = ?
+	`, result.Title, result.Summary, result.ImageURL, result.SiteName,
+		ingredients, steps, now, now, id)
+	if err != nil {
+		return fmt.Errorf("update extracted recipe: %w", err)
+	}
+	return nil
+}
+
+// UpdateStatus updates a recipe's status and optional error message.
+func (r *RecipeRepo) UpdateStatus(id uuid.UUID, status model.Status, errMsg *string) error {
+	_, err := r.db.Exec(`
+		UPDATE recipes
+		SET status        = ?,
+		    error_message = ?,
+		    updated_at    = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+		WHERE id = ?
+	`, status, errMsg, id)
+	if err != nil {
+		return fmt.Errorf("update recipe status: %w", err)
+	}
+	return nil
+}
+
+// Delete permanently removes a recipe.
+func (r *RecipeRepo) Delete(id uuid.UUID) error {
+	_, err := r.db.Exec(`DELETE FROM recipes WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("delete recipe: %w", err)
+	}
+	return nil
+}

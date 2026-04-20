@@ -1,0 +1,400 @@
+package handler_test
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"recipe-shelf/internal/handler"
+	"recipe-shelf/internal/model"
+	"recipe-shelf/internal/repository"
+)
+
+// --- Fake repo implementing handler.Repo ---
+
+type fakeRepo struct {
+	byID  map[string]*model.Recipe
+	byURL map[string]*model.Recipe
+	all   []*model.Recipe
+}
+
+func newFakeRepo() *fakeRepo {
+	return &fakeRepo{
+		byID:  make(map[string]*model.Recipe),
+		byURL: make(map[string]*model.Recipe),
+	}
+}
+
+func (r *fakeRepo) add(recipe *model.Recipe) {
+	r.byID[recipe.ID.String()] = recipe
+	r.byURL[recipe.NormalizedURL] = recipe
+	r.all = append(r.all, recipe)
+}
+
+func (r *fakeRepo) Create(recipe *model.Recipe) error {
+	if _, exists := r.byURL[recipe.NormalizedURL]; exists {
+		return repository.ErrDuplicate
+	}
+	recipe.ID = uuid.New()
+	r.add(recipe)
+	return nil
+}
+
+func (r *fakeRepo) FindByID(id uuid.UUID) (*model.Recipe, error) {
+	if rec, ok := r.byID[id.String()]; ok {
+		return rec, nil
+	}
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeRepo) FindByNormalizedURL(u string) (*model.Recipe, error) {
+	if rec, ok := r.byURL[u]; ok {
+		return rec, nil
+	}
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeRepo) List() ([]model.Recipe, error) {
+	out := make([]model.Recipe, len(r.all))
+	for i, rec := range r.all {
+		out[i] = *rec
+	}
+	return out, nil
+}
+
+func (r *fakeRepo) UpdateStatus(id uuid.UUID, status model.Status, _ *string) error {
+	if rec, ok := r.byID[id.String()]; ok {
+		rec.Status = status
+		return nil
+	}
+	return repository.ErrNotFound
+}
+
+func (r *fakeRepo) Delete(id uuid.UUID) error {
+	rec, ok := r.byID[id.String()]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	delete(r.byID, id.String())
+	delete(r.byURL, rec.NormalizedURL)
+	newAll := r.all[:0]
+	for _, r2 := range r.all {
+		if r2.ID != id {
+			newAll = append(newAll, r2)
+		}
+	}
+	r.all = newAll
+	return nil
+}
+
+// Compile-time interface check.
+var _ handler.Repo = (*fakeRepo)(nil)
+
+// --- Router setup ---
+
+func newTestRouter(h *handler.Handler) http.Handler {
+	r := chi.NewRouter()
+	r.Get("/api/recipes", h.List)
+	r.Post("/api/recipes", h.Create)
+	r.Get("/api/recipes/{id}", h.Get)
+	r.Delete("/api/recipes/{id}", h.Delete)
+	r.Post("/api/recipes/{id}/retry", h.Retry)
+	return r
+}
+
+func setup(t *testing.T) (*handler.Handler, *fakeRepo, http.Handler) {
+	t.Helper()
+	repo := newFakeRepo()
+	h := handler.New(repo)
+	return h, repo, newTestRouter(h)
+}
+
+func jsonBody(t *testing.T, v any) *bytes.Buffer {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal JSON: %v", err)
+	}
+	return bytes.NewBuffer(b)
+}
+
+// --- Tests ---
+
+func TestListHandler_EmptyShelf(t *testing.T) {
+	_, _, router := setup(t)
+	req := httptest.NewRequest(http.MethodGet, "/api/recipes", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("GET /api/recipes: status %d, want 200", w.Code)
+	}
+	var recipes []handler.RecipeResponse
+	if err := json.NewDecoder(w.Body).Decode(&recipes); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(recipes) != 0 {
+		t.Errorf("expected 0 recipes, got %d", len(recipes))
+	}
+}
+
+func TestListHandler_ReturnsList(t *testing.T) {
+	_, repo, router := setup(t)
+	repo.add(&model.Recipe{
+		ID:            uuid.New(),
+		URL:           "https://example.com/recipe",
+		NormalizedURL: "https://example.com/recipe",
+		Status:        model.StatusReady,
+		SourceType:    model.SourceBlog,
+		CreatedAt:     time.Now().UTC().Format(time.RFC3339),
+		UpdatedAt:     time.Now().UTC().Format(time.RFC3339),
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/recipes", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("status %d, want 200", w.Code)
+	}
+	var recipes []handler.RecipeResponse
+	if err := json.NewDecoder(w.Body).Decode(&recipes); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(recipes) != 1 {
+		t.Errorf("expected 1 recipe, got %d", len(recipes))
+	}
+}
+
+func TestCreateHandler_InvalidURL(t *testing.T) {
+	_, _, router := setup(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/recipes",
+		jsonBody(t, map[string]string{"url": "ftp://example.com/recipe"}))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("POST /api/recipes (ftp URL): status %d, want 422", w.Code)
+	}
+	var resp handler.ErrorResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode error response: %v", err)
+	}
+	if resp.Error == "" {
+		t.Error("expected non-empty error message")
+	}
+}
+
+func TestCreateHandler_MissingURL(t *testing.T) {
+	_, _, router := setup(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/recipes",
+		jsonBody(t, map[string]string{}))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("status %d, want 422", w.Code)
+	}
+}
+
+func TestCreateHandler_ValidURL_Returns201(t *testing.T) {
+	_, _, router := setup(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/recipes",
+		jsonBody(t, map[string]string{"url": "https://example.com/my-recipe"}))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusCreated {
+		t.Errorf("POST /api/recipes (valid URL): status %d, want 201", w.Code)
+	}
+	var resp handler.RecipeResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if resp.ID == "" {
+		t.Error("expected non-empty ID in response")
+	}
+	if resp.Status != string(model.StatusQueued) {
+		t.Errorf("status %q, want %q", resp.Status, model.StatusQueued)
+	}
+}
+
+func TestCreateHandler_DuplicateURL_Returns409(t *testing.T) {
+	_, repo, router := setup(t)
+
+	existing := &model.Recipe{
+		ID:            uuid.New(),
+		URL:           "https://example.com/pasta",
+		NormalizedURL: "https://example.com/pasta",
+		Status:        model.StatusQueued,
+		SourceType:    model.SourceBlog,
+	}
+	repo.add(existing)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/recipes",
+		jsonBody(t, map[string]string{"url": "https://example.com/pasta"}))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusConflict {
+		t.Errorf("status %d, want 409", w.Code)
+	}
+	var resp handler.RecipeResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if resp.ID != existing.ID.String() {
+		t.Errorf("conflict response ID %q, want %q", resp.ID, existing.ID.String())
+	}
+}
+
+func TestGetHandler_NotFound(t *testing.T) {
+	_, _, router := setup(t)
+	req := httptest.NewRequest(http.MethodGet, "/api/recipes/"+uuid.New().String(), nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("status %d, want 404", w.Code)
+	}
+}
+
+func TestGetHandler_InvalidID(t *testing.T) {
+	_, _, router := setup(t)
+	req := httptest.NewRequest(http.MethodGet, "/api/recipes/not-a-uuid", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("status %d, want 404", w.Code)
+	}
+}
+
+func TestGetHandler_Found(t *testing.T) {
+	_, repo, router := setup(t)
+	recipe := &model.Recipe{
+		ID:            uuid.New(),
+		URL:           "https://example.com/recipe",
+		NormalizedURL: "https://example.com/recipe",
+		Status:        model.StatusReady,
+		SourceType:    model.SourceBlog,
+		Title:         sql.NullString{String: "My Recipe", Valid: true},
+	}
+	repo.add(recipe)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/recipes/"+recipe.ID.String(), nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("status %d, want 200", w.Code)
+	}
+	var resp handler.RecipeResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if resp.ID != recipe.ID.String() {
+		t.Errorf("ID %q, want %q", resp.ID, recipe.ID.String())
+	}
+	if resp.Title == nil || *resp.Title != "My Recipe" {
+		t.Errorf("title %v, want 'My Recipe'", resp.Title)
+	}
+}
+
+func TestRetryHandler_OnlyRetriesFailed(t *testing.T) {
+	_, repo, router := setup(t)
+
+	recipe := &model.Recipe{
+		ID:            uuid.New(),
+		URL:           "https://example.com/recipe",
+		NormalizedURL: "https://example.com/recipe",
+		Status:        model.StatusReady,
+		SourceType:    model.SourceBlog,
+	}
+	repo.add(recipe)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/recipes/"+recipe.ID.String()+"/retry", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("status %d, want 422", w.Code)
+	}
+	if recipe.Status != model.StatusReady {
+		t.Errorf("status changed to %q, expected to remain ready", recipe.Status)
+	}
+}
+
+func TestRetryHandler_ResetsFailed(t *testing.T) {
+	_, repo, router := setup(t)
+
+	recipe := &model.Recipe{
+		ID:            uuid.New(),
+		URL:           "https://example.com/recipe",
+		NormalizedURL: "https://example.com/recipe",
+		Status:        model.StatusFailed,
+		SourceType:    model.SourceBlog,
+	}
+	repo.add(recipe)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/recipes/"+recipe.ID.String()+"/retry", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("status %d, want 200", w.Code)
+	}
+	var resp handler.RecipeResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if resp.Status != string(model.StatusQueued) {
+		t.Errorf("status %q, want queued", resp.Status)
+	}
+}
+
+func TestDeleteHandler_NotFound(t *testing.T) {
+	_, _, router := setup(t)
+	req := httptest.NewRequest(http.MethodDelete, "/api/recipes/"+uuid.New().String(), nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("status %d, want 404", w.Code)
+	}
+}
+
+func TestDeleteHandler_DeletesRecipe(t *testing.T) {
+	_, repo, router := setup(t)
+
+	recipe := &model.Recipe{
+		ID:            uuid.New(),
+		URL:           "https://example.com/recipe",
+		NormalizedURL: "https://example.com/recipe",
+		Status:        model.StatusReady,
+		SourceType:    model.SourceBlog,
+	}
+	repo.add(recipe)
+
+	req := httptest.NewRequest(http.MethodDelete, "/api/recipes/"+recipe.ID.String(), nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNoContent {
+		t.Errorf("status %d, want 204", w.Code)
+	}
+	if _, err := repo.FindByID(recipe.ID); err != repository.ErrNotFound {
+		t.Error("recipe not deleted")
+	}
+}

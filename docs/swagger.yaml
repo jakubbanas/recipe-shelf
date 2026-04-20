@@ -1,0 +1,186 @@
+basePath: /api
+definitions:
+  handler.CreateRequest:
+    properties:
+      url:
+        type: string
+    type: object
+  handler.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  handler.RecipeResponse:
+    properties:
+      created_at:
+        type: string
+      error_message:
+        type: string
+      extracted_at:
+        type: string
+      id:
+        type: string
+      image_url:
+        type: string
+      ingredients:
+        items:
+          type: string
+        type: array
+      site_name:
+        type: string
+      source_type:
+        type: string
+      status:
+        type: string
+      steps:
+        items:
+          type: string
+        type: array
+      summary:
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+      url:
+        type: string
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: REST API for saving and extracting recipes from URLs.
+  title: Recipe Shelf API
+  version: "1.0"
+paths:
+  /recipes:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/handler.RecipeResponse'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: List all recipes
+      tags:
+      - recipes
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Recipe URL
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.CreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/handler.RecipeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Recipe already exists
+          schema:
+            $ref: '#/definitions/handler.RecipeResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Add a recipe by URL
+      tags:
+      - recipes
+  /recipes/{id}:
+    delete:
+      parameters:
+      - description: Recipe UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Delete a recipe
+      tags:
+      - recipes
+    get:
+      parameters:
+      - description: Recipe UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.RecipeResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Get a recipe by ID
+      tags:
+      - recipes
+  /recipes/{id}/retry:
+    post:
+      parameters:
+      - description: Recipe UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.RecipeResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "422":
+          description: Recipe is not in failed state
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Retry failed recipe extraction
+      tags:
+      - recipes
+swagger: "2.0"

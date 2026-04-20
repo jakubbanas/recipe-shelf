@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Recipe Shelf</title>
+  <meta name="theme-color" content="#f9f7f4">
+  <style>
+    :root {
+      --bg:      #f9f7f4;
+      --surface: #ffffff;
+      --border:  #e8e4de;
+      --text:    #1a1814;
+      --text-2:  #6b6560;
+      --text-3:  #a39e99;
+      --q: #92400e; --q-bg: #fef9ee;
+      --p: #1e40af; --p-bg: #eff6ff;
+      --r: #166534; --r-bg: #f0fdf4;
+      --f: #991b1b; --f-bg: #fef2f2;
+      --rad: 12px; --rad-sm: 8px; --max: 600px;
+    }
+
+    [x-cloak] { display: none !important; }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100dvh;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button { cursor: pointer; border: none; background: none; font: inherit; color: inherit; }
+    img { display: block; max-width: 100%; }
+    ul, ol { list-style: none; }
+
+    /* ── Layout ── */
+    .wrap {
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      height: 52px;
+      background: rgba(249, 247, 244, .92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+    }
+
+    .logo {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -.015em;
+    }
+
+    .back {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-2);
+      padding: 10px 0;
+      transition: color .15s;
+    }
+    .back:hover { color: var(--text); }
+    .back svg { flex-shrink: 0; }
+
+    main {
+      padding: 16px 0 calc(28px + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* ── Add form ── */
+    .add-form { margin-bottom: 24px; }
+
+    .row { display: flex; gap: 8px; }
+
+    .url-input {
+      flex: 1;
+      min-width: 0;
+      padding: 12px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--rad-sm);
+      background: var(--surface);
+      font: inherit;
+      font-size: 15px;
+      color: var(--text);
+      -webkit-appearance: none;
+      outline: none;
+      transition: border-color .15s;
+    }
+    .url-input:focus { border-color: var(--text); }
+    .url-input::placeholder { color: var(--text-3); }
+
+    .btn-primary {
+      padding: 12px 18px;
+      background: var(--text);
+      color: #fff;
+      border-radius: var(--rad-sm);
+      font-size: 15px;
+      font-weight: 500;
+      white-space: nowrap;
+      min-width: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity .15s;
+    }
+    .btn-primary:disabled { opacity: .45; cursor: not-allowed; }
+
+    .form-err {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--f);
+    }
+
+    /* ── Skeletons ── */
+    .skeletons { display: flex; flex-direction: column; gap: 10px; }
+    .skel {
+      height: 96px;
+      border-radius: var(--rad);
+      background: linear-gradient(90deg, #edeae5 25%, #e2dfd9 50%, #edeae5 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.3s ease-in-out infinite;
+    }
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* ── Empty / error ── */
+    .empty {
+      padding: 52px 0;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .empty-ttl { font-size: 16px; font-weight: 500; color: var(--text-2); }
+    .empty-sub { font-size: 14px; color: var(--text-3); }
+
+    /* ── Cards ── */
+    .cards { display: flex; flex-direction: column; gap: 10px; }
+
+    .card {
+      display: flex;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--rad);
+      padding: 14px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .card:hover { border-color: #c8c3bc; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+    .card:active { box-shadow: none; border-color: var(--border); }
+
+    .card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .card-top  { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; flex-wrap: wrap; }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 500;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .card-summary {
+      font-size: 13px;
+      color: var(--text-2);
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .card-date { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+    .thumb {
+      width: 72px;
+      height: 72px;
+      border-radius: 8px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: var(--bg);
+    }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .badge-queued     { color: var(--q); background: var(--q-bg); }
+    .badge-processing { color: var(--p); background: var(--p-bg); }
+    .badge-ready      { color: var(--r); background: var(--r-bg); }
+    .badge-failed     { color: var(--f); background: var(--f-bg); }
+
+    .tag {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-3);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+
+    /* ── Spinners ── */
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+    }
+    .spinner-red {
+      border-color: rgba(153, 27, 27, .2);
+      border-top-color: var(--f);
+    }
+    .spin-lg {
+      width: 32px;
+      height: 32px;
+      border: 2.5px solid var(--border);
+      border-top-color: var(--text-3);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Detail: hero ── */
+    .hero {
+      width: 100%;
+      max-height: 260px;
+      object-fit: cover;
+      border-radius: var(--rad);
+      margin-bottom: 16px;
+    }
+
+    /* ── Detail: header ── */
+    .rhdr { margin-bottom: 20px; display: flex; flex-direction: column; gap: 6px; }
+    .rhdr h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -.02em;
+      line-height: 1.3;
+    }
+    .rsummary { font-size: 15px; color: var(--text-2); line-height: 1.6; }
+    .site     { font-size: 12px; color: var(--text-3); }
+    .rlink {
+      display: inline;
+      font-size: 13px;
+      color: var(--text-3);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      text-decoration-color: var(--border);
+      transition: color .15s;
+    }
+    .rlink:hover { color: var(--text-2); }
+
+    /* ── Banners ── */
+    .banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 14px;
+      border-radius: var(--rad-sm);
+      margin-bottom: 20px;
+    }
+    .banner-proc { background: var(--p-bg); color: var(--p); }
+    .banner-fail { background: var(--f-bg); color: var(--f); }
+    .bttl { font-size: 14px; font-weight: 600; }
+    .bsub { font-size: 13px; opacity: .8; margin-top: 2px; }
+
+    .pdot {
+      width: 10px;
+      height: 10px;
+      min-width: 10px;
+      border-radius: 50%;
+      background: currentColor;
+      margin-top: 4px;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: .3; }
+    }
+
+    /* ── Retry ── */
+    .btn-retry {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 16px;
+      border: 1.5px solid var(--f);
+      border-radius: var(--rad-sm);
+      color: var(--f);
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 24px;
+      transition: background .15s;
+    }
+    .btn-retry:hover { background: var(--f-bg); }
+    .btn-retry:disabled { opacity: .6; cursor: not-allowed; }
+
+    /* ── Recipe sections ── */
+    .rsec { margin-bottom: 28px; }
+    .rsec-ttl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--text-3);
+      margin-bottom: 12px;
+    }
+
+    .ingr { display: flex; flex-direction: column; gap: 8px; }
+    .ingr li { font-size: 15px; padding-left: 16px; position: relative; }
+    .ingr li::before {
+      content: '·';
+      position: absolute;
+      left: 4px;
+      color: var(--text-3);
+      font-size: 20px;
+      line-height: 1.1;
+    }
+
+    .steps { display: flex; flex-direction: column; gap: 16px; }
+    .steps li { display: flex; gap: 14px; font-size: 15px; line-height: 1.6; }
+    .snum {
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-2);
+      margin-top: 2px;
+    }
+
+    .ext-date { font-size: 12px; color: var(--text-3); margin-bottom: 32px; }
+
+    /* ── Delete zone ── */
+    .del-zone {
+      margin-top: 36px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+    .btn-del {
+      font-size: 14px;
+      color: var(--text-3);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      padding: 4px 0;
+      transition: color .15s;
+    }
+    .btn-del:hover { color: var(--f); }
+
+    .confirm {
+      padding: 14px;
+      background: var(--f-bg);
+      border-radius: var(--rad-sm);
+    }
+    .confirm > p { font-size: 14px; font-weight: 500; color: var(--f); margin-bottom: 12px; }
+    .confirm-row { display: flex; gap: 8px; }
+
+    .btn-ghost {
+      padding: 9px 16px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--rad-sm);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-2);
+      transition: border-color .15s, color .15s;
+    }
+    .btn-ghost:hover { border-color: var(--text-2); color: var(--text); }
+    .btn-ghost:disabled { opacity: .5; cursor: not-allowed; }
+
+    .btn-danger {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      background: var(--f);
+      color: #fff;
+      border-radius: var(--rad-sm);
+      font-size: 14px;
+      font-weight: 500;
+      transition: opacity .15s;
+    }
+    .btn-danger:disabled { opacity: .6; cursor: not-allowed; }
+
+    /* ── Center state ── */
+    .center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 64px 0;
+      color: var(--text-2);
+      font-size: 14px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<div x-data="app" x-cloak>
+
+  <header>
+    <div class="wrap">
+      <button x-show="view === 'detail'" @click="goHome()" class="back">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path d="M11 4L6 9l5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        All recipes
+      </button>
+      <span x-show="view === 'list'" class="logo">Recipe Shelf</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+
+      <!-- ══════════════════════════════ LIST VIEW ══════════════════════════════ -->
+      <div x-show="view === 'list'">
+
+        <!-- Add form -->
+        <div class="add-form">
+          <form class="row" @submit.prevent="addRecipe()">
+            <input
+              class="url-input"
+              type="url"
+              x-model="newUrl"
+              placeholder="Paste a recipe URL…"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              :disabled="adding"
+            >
+            <button type="submit" class="btn-primary" :disabled="adding || !newUrl.trim()">
+              <span x-show="adding" class="spinner"></span>
+              <span x-text="adding ? '' : 'Save'"></span>
+            </button>
+          </form>
+          <p x-show="addError" class="form-err" x-text="addError"></p>
+        </div>
+
+        <!-- Skeletons -->
+        <div x-show="loadingList" class="skeletons">
+          <div class="skel"></div>
+          <div class="skel"></div>
+          <div class="skel"></div>
+        </div>
+
+        <!-- Error -->
+        <div x-show="!loadingList && listError" class="empty">
+          <p class="empty-ttl" x-text="listError"></p>
+          <button class="btn-ghost" style="margin-top:12px" @click="loadList()">Try again</button>
+        </div>
+
+        <!-- Empty -->
+        <div x-show="!loadingList && !listError && recipes.length === 0" class="empty">
+          <p class="empty-ttl">No recipes yet</p>
+          <p class="empty-sub">Paste a URL above to get started.</p>
+        </div>
+
+        <!-- Recipe list -->
+        <ul x-show="!loadingList && recipes.length > 0" class="cards">
+          <template x-for="rec in recipes" :key="rec.id">
+            <li class="card" @click="openDetail(rec.id)" role="button" tabindex="0" @keydown.enter="openDetail(rec.id)">
+              <div class="card-body">
+                <div class="card-top">
+                  <span class="badge" :class="`badge-${rec.status}`" x-text="rec.status"></span>
+                  <span class="tag" x-text="rec.source_type"></span>
+                </div>
+                <p class="card-title" x-text="rec.title || hostname(rec.url)"></p>
+                <p x-show="rec.summary" class="card-summary" x-text="rec.summary"></p>
+                <p class="card-date" x-text="formatDate(rec.created_at)"></p>
+              </div>
+              <img
+                x-show="rec.image_url"
+                :src="rec.image_url"
+                :alt="rec.title || ''"
+                class="thumb"
+                loading="lazy"
+              >
+            </li>
+          </template>
+        </ul>
+
+      </div><!-- /list view -->
+
+
+      <!-- ═════════════════════════════ DETAIL VIEW ════════════════════════════ -->
+      <div x-show="view === 'detail'">
+
+        <!-- Loading -->
+        <div x-show="loadingRecipe" class="center">
+          <div class="spin-lg"></div>
+        </div>
+
+        <!-- Error -->
+        <div x-show="!loadingRecipe && recipeError" class="center">
+          <p x-text="recipeError"></p>
+          <button class="btn-ghost" @click="goHome()">Go home</button>
+        </div>
+
+        <!-- Recipe content -->
+        <div x-show="!loadingRecipe && !recipeError && recipe">
+
+          <!-- Hero image -->
+          <img
+            x-show="recipe?.image_url"
+            :src="recipe?.image_url"
+            :alt="recipe?.title || ''"
+            class="hero"
+          >
+
+          <!-- Header -->
+          <div class="rhdr">
+            <div class="card-top">
+              <span class="badge" :class="`badge-${recipe?.status}`" x-text="recipe?.status"></span>
+              <span class="tag" x-text="recipe?.source_type"></span>
+              <span x-show="recipe?.site_name" class="site" x-text="recipe?.site_name"></span>
+            </div>
+            <h1 x-text="recipe?.title || hostname(recipe?.url || '')"></h1>
+            <p x-show="recipe?.summary" class="rsummary" x-text="recipe?.summary"></p>
+            <a :href="recipe?.url" class="rlink" target="_blank" rel="noopener noreferrer">View original ↗</a>
+          </div>
+
+          <!-- Pending banner -->
+          <div
+            x-show="recipe?.status === 'queued' || recipe?.status === 'processing'"
+            class="banner banner-proc"
+          >
+            <span class="pdot"></span>
+            <div>
+              <p class="bttl" x-text="recipe?.status === 'queued' ? 'Waiting to process…' : 'Extracting recipe…'"></p>
+              <p class="bsub">This page updates automatically.</p>
+            </div>
+          </div>
+
+          <!-- Failed banner + retry -->
+          <template x-if="recipe?.status === 'failed'">
+            <div>
+              <div class="banner banner-fail">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" style="flex-shrink:0;margin-top:1px">
+                  <circle cx="9" cy="9" r="7.5" stroke="currentColor" stroke-width="1.3"/>
+                  <path d="M9 5.5v3.5M9 11.5v.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <div>
+                  <p class="bttl">Extraction failed</p>
+                  <p x-show="recipe.error_message" class="bsub" x-text="recipe.error_message"></p>
+                </div>
+              </div>
+              <button @click="retryRecipe()" :disabled="retrying" class="btn-retry">
+                <span x-show="retrying" class="spinner spinner-red"></span>
+                <span x-text="retrying ? 'Retrying…' : 'Try again'"></span>
+              </button>
+            </div>
+          </template>
+
+          <!-- Ready: ingredients + steps -->
+          <template x-if="recipe?.status === 'ready'">
+            <div>
+              <template x-if="recipe.ingredients && recipe.ingredients.length > 0">
+                <section class="rsec">
+                  <h2 class="rsec-ttl">Ingredients</h2>
+                  <ul class="ingr">
+                    <template x-for="item in recipe.ingredients" :key="item">
+                      <li x-text="item"></li>
+                    </template>
+                  </ul>
+                </section>
+              </template>
+
+              <template x-if="recipe.steps && recipe.steps.length > 0">
+                <section class="rsec">
+                  <h2 class="rsec-ttl">Instructions</h2>
+                  <ol class="steps">
+                    <template x-for="(step, i) in recipe.steps" :key="i">
+                      <li>
+                        <span class="snum" x-text="i + 1"></span>
+                        <span x-text="step"></span>
+                      </li>
+                    </template>
+                  </ol>
+                </section>
+              </template>
+
+              <p x-show="recipe.extracted_at" class="ext-date"
+                 x-text="'Extracted ' + formatDate(recipe.extracted_at)"></p>
+            </div>
+          </template>
+
+          <!-- Delete zone -->
+          <div class="del-zone">
+            <template x-if="!showDeleteConfirm">
+              <button class="btn-del" @click="showDeleteConfirm = true">Delete recipe</button>
+            </template>
+            <template x-if="showDeleteConfirm">
+              <div class="confirm">
+                <p>Delete this recipe?</p>
+                <div class="confirm-row">
+                  <button class="btn-ghost" @click="showDeleteConfirm = false" :disabled="deleting">Cancel</button>
+                  <button class="btn-danger" @click="deleteRecipe()" :disabled="deleting">
+                    <span x-show="deleting" class="spinner"></span>
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+
+        </div><!-- /recipe content -->
+      </div><!-- /detail view -->
+
+    </div><!-- /wrap -->
+  </main>
+</div><!-- /app -->
+
+<script>
+  document.addEventListener('alpine:init', () => {
+    Alpine.data('app', () => ({
+      view: 'list',
+
+      // List
+      recipes: [],
+      loadingList: true,
+      listError: null,
+
+      // Add form
+      newUrl: '',
+      adding: false,
+      addError: null,
+
+      // Detail
+      recipe: null,
+      loadingRecipe: false,
+      recipeError: null,
+
+      // Actions
+      retrying: false,
+      deleting: false,
+      showDeleteConfirm: false,
+
+      // Polling
+      _pollTimer: null,
+
+      // ── Init ──────────────────────────────────────────────────────────────────
+      async init() {
+        window.addEventListener('popstate', () => this._navigate());
+        await this._navigate();
+      },
+
+      async _navigate() {
+        const m = window.location.pathname.match(/^\/recipes\/([^/]+)$/);
+        if (m) {
+          await this.openDetail(m[1], false);
+        } else {
+          this._stopPoll();
+          this.view = 'list';
+          await this.loadList();
+        }
+      },
+
+      // ── List ──────────────────────────────────────────────────────────────────
+      async loadList() {
+        this.loadingList = true;
+        this.listError = null;
+        try {
+          const res = await fetch('/api/recipes');
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          this.recipes = await res.json();
+          this._managePoll();
+        } catch {
+          this.listError = 'Failed to load recipes.';
+        } finally {
+          this.loadingList = false;
+        }
+      },
+
+      async _refreshList() {
+        try {
+          const res = await fetch('/api/recipes');
+          if (res.ok) {
+            this.recipes = await res.json();
+            if (!this._hasPending()) this._stopPoll();
+          }
+        } catch {}
+      },
+
+      _hasPending() {
+        return this.recipes.some(r => r.status === 'queued' || r.status === 'processing');
+      },
+
+      // ── Add ───────────────────────────────────────────────────────────────────
+      async addRecipe() {
+        const url = this.newUrl.trim();
+        if (!url || this.adding) return;
+
+        this.adding = true;
+        this.addError = null;
+
+        try {
+          const res = await fetch('/api/recipes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url }),
+          });
+          const data = await res.json();
+          if (res.status === 201 || res.status === 409) {
+            this.newUrl = '';
+            this.openDetail(data.id);
+          } else {
+            this.addError = data.error || 'Something went wrong.';
+          }
+        } catch {
+          this.addError = 'Could not connect to server.';
+        } finally {
+          this.adding = false;
+        }
+      },
+
+      // ── Detail ────────────────────────────────────────────────────────────────
+      async openDetail(id, push = true) {
+        this._stopPoll();
+        this.view = 'detail';
+        this.recipe = null;
+        this.loadingRecipe = true;
+        this.recipeError = null;
+        this.showDeleteConfirm = false;
+
+        if (push) history.pushState(null, '', `/recipes/${id}`);
+
+        try {
+          const res = await fetch(`/api/recipes/${id}`);
+          if (res.status === 404) { this.recipeError = 'Recipe not found.'; return; }
+          if (!res.ok) throw new Error();
+          this.recipe = await res.json();
+          this._managePoll();
+        } catch {
+          if (!this.recipeError) this.recipeError = 'Failed to load recipe.';
+        } finally {
+          this.loadingRecipe = false;
+        }
+      },
+
+      async _refreshRecipe() {
+        if (!this.recipe) return;
+        try {
+          const res = await fetch(`/api/recipes/${this.recipe.id}`);
+          if (res.ok) {
+            this.recipe = await res.json();
+            if (this.recipe.status !== 'queued' && this.recipe.status !== 'processing') {
+              this._stopPoll();
+            }
+          }
+        } catch {}
+      },
+
+      goHome() {
+        this._stopPoll();
+        this.view = 'list';
+        history.pushState(null, '', '/');
+        this.loadList();
+      },
+
+      // ── Retry ─────────────────────────────────────────────────────────────────
+      async retryRecipe() {
+        if (!this.recipe || this.retrying) return;
+        this.retrying = true;
+        try {
+          const res = await fetch(`/api/recipes/${this.recipe.id}/retry`, { method: 'POST' });
+          if (res.ok) {
+            this.recipe = await res.json();
+            this._managePoll();
+          }
+        } catch {}
+        this.retrying = false;
+      },
+
+      // ── Delete ────────────────────────────────────────────────────────────────
+      async deleteRecipe() {
+        if (!this.recipe || this.deleting) return;
+        this.deleting = true;
+        try {
+          const res = await fetch(`/api/recipes/${this.recipe.id}`, { method: 'DELETE' });
+          if (res.status === 204) { this.goHome(); return; }
+        } catch {}
+        this.deleting = false;
+        this.showDeleteConfirm = false;
+      },
+
+      // ── Polling ───────────────────────────────────────────────────────────────
+      _managePoll() {
+        if (this.view === 'list' && this._hasPending()) {
+          this._startPoll(5000, () => this._refreshList());
+        } else if (
+          this.view === 'detail' && this.recipe &&
+          (this.recipe.status === 'queued' || this.recipe.status === 'processing')
+        ) {
+          this._startPoll(3000, () => this._refreshRecipe());
+        } else {
+          this._stopPoll();
+        }
+      },
+
+      _startPoll(ms, fn) {
+        this._stopPoll();
+        this._pollTimer = setInterval(fn, ms);
+      },
+
+      _stopPoll() {
+        if (this._pollTimer) { clearInterval(this._pollTimer); this._pollTimer = null; }
+      },
+
+      // ── Helpers ───────────────────────────────────────────────────────────────
+      hostname(url) {
+        try { return new URL(url).hostname; } catch { return url; }
+      },
+
+      formatDate(iso) {
+        if (!iso) return '';
+        return new Date(iso).toLocaleDateString('en', {
+          month: 'short', day: 'numeric', year: 'numeric',
+        });
+      },
+    }));
+  });
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js"></script>
+</body>
+</html>

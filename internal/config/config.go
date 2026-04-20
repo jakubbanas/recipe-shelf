@@ -1,0 +1,54 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+)
+
+type Config struct {
+	DatabaseURL  string
+	GeminiAPIKey string
+	Port         string
+	WorkerCount  int
+	MediaDir     string
+}
+
+func Load() (*Config, error) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "./recipes.db"
+	}
+
+	geminiKey := os.Getenv("GEMINI_API_KEY")
+	if geminiKey == "" {
+		return nil, fmt.Errorf("GEMINI_API_KEY is required")
+	}
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	workerCount := 3
+	if wc := os.Getenv("WORKER_COUNT"); wc != "" {
+		n, err := strconv.Atoi(wc)
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("WORKER_COUNT must be a positive integer")
+		}
+		workerCount = n
+	}
+
+	mediaDir := os.Getenv("MEDIA_DIR")
+	if mediaDir == "" {
+		mediaDir = "./media"
+	}
+
+	return &Config{
+		DatabaseURL:  dbURL,
+		GeminiAPIKey: geminiKey,
+		Port:         port,
+		WorkerCount:  workerCount,
+		MediaDir:     mediaDir,
+	}, nil
+}

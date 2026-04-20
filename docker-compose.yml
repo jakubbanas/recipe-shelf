@@ -1,0 +1,19 @@
+version: "3.9"
+
+services:
+  app:
+    build: .
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      DATABASE_URL: /data/recipes.db
+      MEDIA_DIR: /data/media
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      PORT: ${PORT:-8080}
+      WORKER_COUNT: ${WORKER_COUNT:-3}
+    volumes:
+      - appdata:/data
+    restart: unless-stopped
+
+volumes:
+  appdata:
