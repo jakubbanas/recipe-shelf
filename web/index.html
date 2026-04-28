@@ -802,8 +802,10 @@
             this.recipe = await res.json();
             this._managePoll();
           }
-        } catch {}
-        this.retrying = false;
+        } catch {
+        } finally {
+          this.retrying = false;
+        }
       },
 
       // ── Delete ────────────────────────────────────────────────────────────────
@@ -813,9 +815,11 @@
         try {
           const res = await fetch(`/api/recipes/${this.recipe.id}`, { method: 'DELETE' });
           if (res.status === 204) { this.goHome(); return; }
-        } catch {}
-        this.deleting = false;
-        this.showDeleteConfirm = false;
+        } catch {
+        } finally {
+          this.deleting = false;
+          this.showDeleteConfirm = false;
+        }
       },
 
       // ── Polling ───────────────────────────────────────────────────────────────
