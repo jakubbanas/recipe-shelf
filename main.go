@@ -81,7 +81,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	f := fetcher.New()
+	f := fetcher.New(cfg.YouTubeAPIKey)
 	e := gemini.New(cfg.GeminiAPIKey)
 	pool := worker.New(repo, f, e, cfg.WorkerCount, cfg.MediaDir)
 	pool.Start(ctx)

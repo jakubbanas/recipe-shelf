@@ -11,7 +11,7 @@ import (
 )
 
 // VideoFetcher uses yt-dlp to extract metadata from video platforms
-// (Instagram, YouTube, Facebook, and any other yt-dlp-supported site).
+// (Instagram, Facebook, and any other yt-dlp-supported site).
 type VideoFetcher struct{}
 
 // infoDict holds the yt-dlp fields we care about.

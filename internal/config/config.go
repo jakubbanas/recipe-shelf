@@ -9,6 +9,7 @@ import (
 type Config struct {
 	DatabaseURL  string
 	GeminiAPIKey string
+	YouTubeAPIKey string
 	Port         string
 	WorkerCount  int
 	MediaDir     string
@@ -24,6 +25,8 @@ func Load() (*Config, error) {
 	if geminiKey == "" {
 		return nil, fmt.Errorf("GEMINI_API_KEY is required")
 	}
+
+	youtubeKey := os.Getenv("YOUTUBE_API_KEY")
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -45,10 +48,11 @@ func Load() (*Config, error) {
 	}
 
 	return &Config{
-		DatabaseURL:  dbURL,
-		GeminiAPIKey: geminiKey,
-		Port:         port,
-		WorkerCount:  workerCount,
-		MediaDir:     mediaDir,
+		DatabaseURL:   dbURL,
+		GeminiAPIKey:  geminiKey,
+		YouTubeAPIKey: youtubeKey,
+		Port:          port,
+		WorkerCount:   workerCount,
+		MediaDir:      mediaDir,
 	}, nil
 }

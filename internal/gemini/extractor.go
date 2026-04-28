@@ -13,9 +13,7 @@ import (
 	"recipe-shelf/internal/fetcher"
 )
 
-const model = "gemma-4-26b-a4b-it"
-
-// const model = "gemini-2.0-flash"
+const model = "gemini-2.5-flash-lite"
 
 // ExtractionResult is the structured output from Gemini.
 type ExtractionResult struct {

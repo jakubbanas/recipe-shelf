@@ -496,7 +496,7 @@
             <li class="card" @click="openDetail(rec.id)" role="button" tabindex="0" @keydown.enter="openDetail(rec.id)">
               <div class="card-body">
                 <div class="card-top">
-                  <span class="badge" :class="`badge-${rec.status}`" x-text="rec.status"></span>
+                  <span class="badge" x-show="rec.status !== 'ready'" :class="`badge-${rec.status}`" x-text="rec.status"></span>
                   <span class="tag" x-text="rec.source_type"></span>
                 </div>
                 <p class="card-title" x-text="rec.title || hostname(rec.url)"></p>

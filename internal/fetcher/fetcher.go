@@ -37,22 +37,26 @@ type Fetcher interface {
 
 // Default is the concrete fetcher that dispatches based on source type.
 type Default struct {
-	video *VideoFetcher
-	blog  *BlogFetcher
+	video   *VideoFetcher
+	youtube *YouTubeFetcher
+	blog    *BlogFetcher
 }
 
 // New creates a Default fetcher.
-func New() *Default {
+func New(youtubeAPIKey string) *Default {
 	return &Default{
-		video: &VideoFetcher{},
-		blog:  &BlogFetcher{},
+		video:   &VideoFetcher{},
+		youtube: NewYouTubeFetcher(youtubeAPIKey),
+		blog:    &BlogFetcher{},
 	}
 }
 
 // Fetch dispatches to the appropriate fetcher based on source type.
 func (f *Default) Fetch(ctx context.Context, recipe model.Recipe) (FetchResult, error) {
 	switch recipe.SourceType {
-	case model.SourceInstagram, model.SourceYouTube, model.SourceFacebook:
+	case model.SourceYouTube:
+		return f.youtube.Fetch(ctx, recipe)
+	case model.SourceInstagram, model.SourceFacebook:
 		return f.video.Fetch(ctx, recipe)
 	case model.SourceBlog:
 		return f.blog.Fetch(ctx, recipe)

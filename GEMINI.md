@@ -1,6 +1,4 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+# GEMINI Recipe Shelf
 
 ## Commands
 
@@ -26,31 +24,36 @@ Copy `.env.example` to `.env`. Required variables:
 
 - `DATABASE_URL` — SQLite file path (default: `./recipes.db`)
 - `GEMINI_API_KEY` — Google Gemini API key
+- `YOUTUBE_API_KEY` — Google YouTube Data API v3 key (optional, but recommended for YouTube recipes)
 - `PORT` (default: `8080`)
 - `WORKER_COUNT` (default: `3`)
-- `MEDIA_DIR` (default: `./media`) — directory where downloaded Instagram videos are saved
+- `MEDIA_DIR` (default: `./media`) — directory where downloaded Instagram videos and thumbnails are saved
 
 ## Architecture
 
 ```plaintext
-HTTP Request (Add URL)
+Browser (Alpine.js SPA)
     ↓
 handler → repository (queued status)
     ↓
 worker pool polls SQLite (UPDATE … RETURNING, serialized by WAL mode)
-    ├─ fetcher  (Instagram / blog content extraction)
-    └─ gemini   (LLM-based structured extraction)
+    ├─ fetcher  (Instagram / Facebook / blog / YouTube content extraction)
+    ├─ gemini   (LLM-based structured extraction)
+    └─ thumbnail (Image scaling and JPEG conversion)
     ↓
 repository (ready / failed status)
 ```
 
 **Request lifecycle for adding a recipe:**
 
-1. User POSTs a URL → `urlutil` normalizes it and detects source type (`instagram` / `blog`)
+1. User POSTs a URL via the SPA → `urlutil` normalizes it and detects source type (`instagram` / `blog` / `youtube`)
 2. `repository.Create` deduplicates via normalized URL and inserts with `queued` status
 3. Background workers (`worker.Pool`) continuously poll `ClaimQueued()` and process jobs
-4. Processing: fetch raw content via `fetcher`, extract structured recipe via `gemini`, update status to `ready` or `failed`
-5. Detail page uses `<meta http-equiv="refresh">` to poll until status changes (zero JavaScript)
+4. Processing: fetch raw content via `fetcher` (using YouTube API for YouTube, yt-dlp for others), extract structured recipe via `gemini` (or JSON-LD if available), download/scale images via `thumbnail`, update status to `ready` or `failed`
+5. The SPA polls the `/api/recipes/{id}` endpoint until status changes from `processing` to `ready` or `failed`.
+
+**API Documentation:**
+Swagger UI is available at `/swagger/index.html` when the server is running.
 
 **Key packages under `internal/`:**
 
@@ -60,10 +63,11 @@ repository (ready / failed status)
 | `model` | `Recipe` struct; `Status` and `SourceType` enums |
 | `db` | SQLite connection; applies embedded schema on startup |
 | `repository` | CRUD, duplicate detection, `ClaimQueued` for workers |
-| `handler` | Chi HTTP handlers for all routes |
+| `handler` | Chi HTTP handlers for REST API and serving the SPA |
 | `worker` | Goroutine pool; graceful shutdown via context cancellation |
-| `fetcher` | Source-specific content fetch (Instagram, blog); detects JSON-LD to skip Gemini |
+| `fetcher` | Source-specific content fetch (Instagram, Facebook, blog, YouTube); detects JSON-LD to skip Gemini |
 | `gemini` | Gemini API client; strict JSON prompt, 4000-char input cap |
+| `thumbnail` | Image downloader and scaler (max 800px, JPEG conversion) |
 | `urlutil` | URL normalization (strips tracking params), source detection |
 | `testutil` | Mock implementations for use in tests |
 
