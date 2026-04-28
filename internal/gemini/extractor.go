@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/generative-ai-go/genai"
 	"google.golang.org/api/option"
@@ -52,6 +53,9 @@ type geminiResponse struct {
 
 // Extract sends content to Gemini and returns structured recipe data.
 func (e *GeminiExtractor) Extract(ctx context.Context, fetch fetcher.FetchResult) (ExtractionResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
 	client, err := genai.NewClient(ctx, option.WithAPIKey(e.apiKey))
 	if err != nil {
 		return ExtractionResult{}, fmt.Errorf("gemini client: %w", err)
