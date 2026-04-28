@@ -59,10 +59,10 @@ func (r *MockRepo) FindByNormalizedURL(url string) (*model.Recipe, error) {
 	return nil, repository.ErrNotFound
 }
 
-func (r *MockRepo) List() []model.Recipe {
+func (r *MockRepo) List(_ repository.ListOptions) ([]model.Recipe, int, error) {
 	out := make([]model.Recipe, 0, len(r.recipes))
 	for _, rec := range r.recipes {
 		out = append(out, *rec)
 	}
-	return out
+	return out, len(out), nil
 }

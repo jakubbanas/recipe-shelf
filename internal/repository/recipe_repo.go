@@ -91,20 +91,55 @@ func (r *RecipeRepo) FindByNormalizedURL(normalizedURL string) (*model.Recipe, e
 	return &recipe, nil
 }
 
-// List returns all recipes ordered by created_at descending (newest first).
-func (r *RecipeRepo) List() ([]model.Recipe, error) {
+// ListOptions contains filters and pagination for List.
+type ListOptions struct {
+	Search string
+	Offset int
+	Limit  int
+}
+
+// List returns recipes matching options and the total count (ignoring pagination).
+func (r *RecipeRepo) List(opt ListOptions) ([]model.Recipe, int, error) {
 	var recipes []model.Recipe
-	err := r.db.Select(&recipes, `
+	var total int
+
+	where := "1=1"
+	var args []any
+	if opt.Search != "" {
+		where = "(title LIKE ? OR summary LIKE ? OR site_name LIKE ?)"
+		pattern := "%" + opt.Search + "%"
+		args = append(args, pattern, pattern, pattern)
+	}
+
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM recipes WHERE %s", where)
+	err := r.db.Get(&total, countQuery, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("count recipes: %w", err)
+	}
+
+	query := fmt.Sprintf(`
 		SELECT id, url, normalized_url, status, source_type,
 		       title, summary, image_url, ingredients, steps,
 		       site_name, extracted_at, error_message, created_at, updated_at
 		FROM recipes
+		WHERE %s
 		ORDER BY created_at DESC
-	`)
-	if err != nil {
-		return nil, fmt.Errorf("list recipes: %w", err)
+	`, where)
+
+	if opt.Limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, opt.Limit)
+		if opt.Offset > 0 {
+			query += " OFFSET ?"
+			args = append(args, opt.Offset)
+		}
 	}
-	return recipes, nil
+
+	err = r.db.Select(&recipes, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list recipes: %w", err)
+	}
+	return recipes, total, nil
 }
 
 // ClaimQueued atomically claims one queued recipe for processing.

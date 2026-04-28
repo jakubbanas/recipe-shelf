@@ -61,12 +61,12 @@ func (r *fakeRepo) FindByNormalizedURL(u string) (*model.Recipe, error) {
 	return nil, repository.ErrNotFound
 }
 
-func (r *fakeRepo) List() ([]model.Recipe, error) {
+func (r *fakeRepo) List(_ repository.ListOptions) ([]model.Recipe, int, error) {
 	out := make([]model.Recipe, len(r.all))
 	for i, rec := range r.all {
 		out[i] = *rec
 	}
-	return out, nil
+	return out, len(out), nil
 }
 
 func (r *fakeRepo) UpdateStatus(id uuid.UUID, status model.Status, _ *string) error {
@@ -136,12 +136,12 @@ func TestListHandler_EmptyShelf(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Errorf("GET /api/recipes: status %d, want 200", w.Code)
 	}
-	var recipes []handler.RecipeResponse
-	if err := json.NewDecoder(w.Body).Decode(&recipes); err != nil {
+	var resp handler.ListResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if len(recipes) != 0 {
-		t.Errorf("expected 0 recipes, got %d", len(recipes))
+	if len(resp.Recipes) != 0 {
+		t.Errorf("expected 0 recipes, got %d", len(resp.Recipes))
 	}
 }
 
@@ -164,12 +164,12 @@ func TestListHandler_ReturnsList(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Errorf("status %d, want 200", w.Code)
 	}
-	var recipes []handler.RecipeResponse
-	if err := json.NewDecoder(w.Body).Decode(&recipes); err != nil {
+	var resp handler.ListResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if len(recipes) != 1 {
-		t.Errorf("expected 1 recipe, got %d", len(recipes))
+	if len(resp.Recipes) != 1 {
+		t.Errorf("expected 1 recipe, got %d", len(resp.Recipes))
 	}
 }
 

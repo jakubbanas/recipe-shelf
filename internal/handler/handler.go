@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"recipe-shelf/internal/model"
+	"recipe-shelf/internal/repository"
 )
 
 // Repo is the subset of repository.RecipeRepo used by handlers.
@@ -17,7 +18,7 @@ type Repo interface {
 	Create(recipe *model.Recipe) error
 	FindByID(id uuid.UUID) (*model.Recipe, error)
 	FindByNormalizedURL(normalizedURL string) (*model.Recipe, error)
-	List() ([]model.Recipe, error)
+	List(opt repository.ListOptions) ([]model.Recipe, int, error)
 	UpdateStatus(id uuid.UUID, status model.Status, errMsg *string) error
 	Delete(id uuid.UUID) error
 }
@@ -30,6 +31,12 @@ type Handler struct {
 // New creates a Handler with the given repository.
 func New(repo Repo) *Handler {
 	return &Handler{repo: repo}
+}
+
+// ListResponse is the JSON envelope for recipe lists.
+type ListResponse struct {
+	Recipes []RecipeResponse `json:"recipes"`
+	Total   int              `json:"total"`
 }
 
 // RecipeResponse is the JSON representation of a recipe.

@@ -401,6 +401,40 @@
     .btn-ghost:hover { border-color: var(--text-2); color: var(--text); }
     .btn-ghost:disabled { opacity: .5; cursor: not-allowed; }
 
+    /* ── Search & Pagination ── */
+    .search-row { margin-bottom: 24px; position: relative; }
+    .search-input {
+      width: 100%;
+      padding: 12px 14px 12px 42px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--rad-sm);
+      background: var(--surface);
+      font: inherit;
+      font-size: 15px;
+      color: var(--text);
+      -webkit-appearance: none;
+      outline: none;
+      transition: border-color .15s;
+    }
+    .search-input:focus { border-color: var(--text); }
+    .search-icon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-3);
+      pointer-events: none;
+    }
+
+    .pagination {
+      margin-top: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+    .page-info { font-size: 14px; color: var(--text-2); font-weight: 500; }
+
     .btn-danger {
       display: flex;
       align-items: center;
@@ -471,6 +505,24 @@
           <p x-show="addError" class="form-err" x-text="addError"></p>
         </div>
 
+        <!-- Search -->
+        <div class="search-row" x-show="total > 0 || q">
+          <div class="search-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+              <circle cx="8" cy="8" r="5" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M12 12l3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <input
+            class="search-input"
+            type="text"
+            x-model="q"
+            @input.debounce.400ms="page = 1; loadList()"
+            placeholder="Search your recipes…"
+            autocomplete="off"
+          >
+        </div>
+
         <!-- Skeletons -->
         <div x-show="loadingList" class="skeletons">
           <div class="skel"></div>
@@ -513,6 +565,25 @@
             </li>
           </template>
         </ul>
+
+        <!-- Pagination -->
+        <div x-show="!loadingList && total > limit" class="pagination">
+          <button
+            class="btn-ghost"
+            :disabled="page === 1"
+            @click="page--; loadList(); window.scrollTo({top: 0, behavior: 'smooth'})"
+          >
+            Prev
+          </button>
+          <span class="page-info" x-text="`Page ${page} of ${Math.ceil(total / limit)}`"></span>
+          <button
+            class="btn-ghost"
+            :disabled="page >= Math.ceil(total / limit)"
+            @click="page++; loadList(); window.scrollTo({top: 0, behavior: 'smooth'})"
+          >
+            Next
+          </button>
+        </div>
 
       </div><!-- /list view -->
 
@@ -654,6 +725,10 @@
       recipes: [],
       loadingList: true,
       listError: null,
+      q: '',
+      page: 1,
+      total: 0,
+      limit: 10,
 
       // Add form
       newUrl: '',
@@ -695,9 +770,16 @@
         this.loadingList = true;
         this.listError = null;
         try {
-          const res = await fetch('/api/recipes');
+          const params = new URLSearchParams({
+            q: this.q,
+            page: this.page,
+            limit: this.limit
+          });
+          const res = await fetch(`/api/recipes?${params.toString()}`);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          this.recipes = await res.json();
+          const data = await res.json();
+          this.recipes = data.recipes;
+          this.total = data.total;
           this._managePoll();
         } catch {
           this.listError = 'Failed to load recipes.';
@@ -708,9 +790,16 @@
 
       async _refreshList() {
         try {
-          const res = await fetch('/api/recipes');
+          const params = new URLSearchParams({
+            q: this.q,
+            page: this.page,
+            limit: this.limit
+          });
+          const res = await fetch(`/api/recipes?${params.toString()}`);
           if (res.ok) {
-            this.recipes = await res.json();
+            const data = await res.json();
+            this.recipes = data.recipes;
+            this.total = data.total;
             if (!this._hasPending()) this._stopPoll();
           }
         } catch {}
