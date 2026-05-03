@@ -14,7 +14,7 @@ import (
 	"recipe-shelf/internal/fetcher"
 )
 
-const model = "gemini-2.5-flash-lite"
+const model = "gemini-flash-latest"
 
 // ExtractionResult is the structured output from Gemini.
 type ExtractionResult struct {

@@ -216,6 +216,15 @@
     .badge-ready      { color: var(--r); background: var(--r-bg); }
     .badge-failed     { color: var(--f); background: var(--f-bg); }
 
+    .pin-btn {
+      padding: 6px;
+      margin: -6px;
+      color: var(--text-3);
+      transition: color .15s, transform .15s;
+    }
+    .pin-btn:hover { color: var(--text-2); transform: scale(1.1); }
+    .pin-btn.is-pinned { color: #d97706; }
+
     .tag {
       font-size: 11px;
       font-weight: 500;
@@ -550,6 +559,13 @@
                 <div class="card-top">
                   <span class="badge" x-show="rec.status !== 'ready'" :class="`badge-${rec.status}`" x-text="rec.status"></span>
                   <span class="tag" x-text="rec.source_type"></span>
+                  <div style="flex:1"></div>
+                  <button @click.stop="togglePin(rec)" class="pin-btn" :class="{'is-pinned': rec.pinned}" :title="rec.pinned ? 'Unpin' : 'Pin'">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :fill="rec.pinned ? 'currentColor' : 'none'">
+                      <line x1="12" x2="12" y1="17" y2="22"/>
+                      <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>
+                    </svg>
+                  </button>
                 </div>
                 <p class="card-title" x-text="rec.title || hostname(rec.url)"></p>
                 <p x-show="rec.summary" class="card-summary" x-text="rec.summary"></p>
@@ -619,6 +635,13 @@
               <span class="badge" :class="`badge-${recipe?.status}`" x-text="recipe?.status"></span>
               <span class="tag" x-text="recipe?.source_type"></span>
               <span x-show="recipe?.site_name" class="site" x-text="recipe?.site_name"></span>
+              <div style="flex:1"></div>
+              <button @click="togglePin(recipe)" class="pin-btn" :class="{'is-pinned': recipe?.pinned}" :title="recipe?.pinned ? 'Unpin' : 'Pin'">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :fill="recipe?.pinned ? 'currentColor' : 'none'">
+                  <line x1="12" x2="12" y1="17" y2="22"/>
+                  <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>
+                </svg>
+              </button>
             </div>
             <h1 x-text="recipe?.title || hostname(recipe?.url || '')"></h1>
             <p x-show="recipe?.summary" class="rsummary" x-text="recipe?.summary"></p>
@@ -909,6 +932,21 @@
           this.deleting = false;
           this.showDeleteConfirm = false;
         }
+      },
+
+      async togglePin(rec) {
+        if (!rec) return;
+        try {
+          const res = await fetch(`/api/recipes/${rec.id}/pin`, { method: 'PATCH' });
+          if (res.ok) {
+            const data = await res.json();
+            rec.pinned = data.pinned;
+            if (this.view === 'list') {
+              // Reload list to ensure correct sorting
+              await this.loadList();
+            }
+          }
+        } catch {}
       },
 
       // ── Polling ───────────────────────────────────────────────────────────────

@@ -21,6 +21,7 @@ type Repo interface {
 	List(opt repository.ListOptions) ([]model.Recipe, int, error)
 	UpdateStatus(id uuid.UUID, status model.Status, errMsg *string) error
 	Delete(id uuid.UUID) error
+	TogglePin(id uuid.UUID) (bool, error)
 }
 
 // Handler holds shared dependencies for all HTTP handlers.
@@ -45,6 +46,7 @@ type RecipeResponse struct {
 	URL          string     `json:"url"`
 	Status       string     `json:"status"`
 	SourceType   string     `json:"source_type"`
+	Pinned       bool       `json:"pinned"`
 	Title        *string    `json:"title,omitempty"`
 	Summary      *string    `json:"summary,omitempty"`
 	ImageURL     *string    `json:"image_url,omitempty"`
@@ -74,6 +76,7 @@ func toResponse(r *model.Recipe) RecipeResponse {
 		URL:         r.URL,
 		Status:      string(r.Status),
 		SourceType:  string(r.SourceType),
+		Pinned:      r.Pinned,
 		Ingredients: parseJSONSlice(r.Ingredients),
 		Steps:       parseJSONSlice(r.Steps),
 		CreatedAt:   parseTime(r.CreatedAt),

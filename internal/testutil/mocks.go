@@ -66,3 +66,33 @@ func (r *MockRepo) List(_ repository.ListOptions) ([]model.Recipe, int, error) {
 	}
 	return out, len(out), nil
 }
+
+func (r *MockRepo) Create(recipe *model.Recipe) error {
+	r.Store(recipe)
+	return nil
+}
+
+func (r *MockRepo) UpdateStatus(id string, status model.Status, errMsg *string) error {
+	if rec, ok := r.recipes[id]; ok {
+		rec.Status = status
+		if errMsg != nil {
+			rec.ErrorMessage.String = *errMsg
+			rec.ErrorMessage.Valid = true
+		}
+		return nil
+	}
+	return repository.ErrNotFound
+}
+
+func (r *MockRepo) Delete(id string) error {
+	delete(r.recipes, id)
+	return nil
+}
+
+func (r *MockRepo) TogglePin(id string) (bool, error) {
+	if rec, ok := r.recipes[id]; ok {
+		rec.Pinned = !rec.Pinned
+		return rec.Pinned, nil
+	}
+	return false, repository.ErrNotFound
+}

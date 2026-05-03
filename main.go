@@ -56,6 +56,7 @@ func main() {
 		r.Post("/", h.Create)
 		r.Get("/{id}", h.Get)
 		r.Delete("/{id}", h.Delete)
+		r.Patch("/{id}/pin", h.TogglePin)
 		r.Post("/{id}/retry", h.Retry)
 	})
 

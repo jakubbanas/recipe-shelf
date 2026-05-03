@@ -38,6 +38,7 @@ type Recipe struct {
 	SiteName      sql.NullString `db:"site_name"`
 	ExtractedAt   sql.NullString `db:"extracted_at"`
 	ErrorMessage  sql.NullString `db:"error_message"`
+	Pinned        bool           `db:"pinned"`
 	CreatedAt     string         `db:"created_at"`
 	UpdatedAt     string         `db:"updated_at"`
 }

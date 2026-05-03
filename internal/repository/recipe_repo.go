@@ -61,7 +61,7 @@ func (r *RecipeRepo) FindByID(id uuid.UUID) (*model.Recipe, error) {
 	err := r.db.Get(&recipe, `
 		SELECT id, url, normalized_url, status, source_type,
 		       title, summary, image_url, ingredients, steps,
-		       site_name, extracted_at, error_message, created_at, updated_at
+		       site_name, extracted_at, error_message, pinned, created_at, updated_at
 		FROM recipes WHERE id = ?
 	`, id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -79,7 +79,7 @@ func (r *RecipeRepo) FindByNormalizedURL(normalizedURL string) (*model.Recipe, e
 	err := r.db.Get(&recipe, `
 		SELECT id, url, normalized_url, status, source_type,
 		       title, summary, image_url, ingredients, steps,
-		       site_name, extracted_at, error_message, created_at, updated_at
+		       site_name, extracted_at, error_message, pinned, created_at, updated_at
 		FROM recipes WHERE normalized_url = ?
 	`, normalizedURL)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -120,10 +120,10 @@ func (r *RecipeRepo) List(opt ListOptions) ([]model.Recipe, int, error) {
 	query := fmt.Sprintf(`
 		SELECT id, url, normalized_url, status, source_type,
 		       title, summary, image_url, ingredients, steps,
-		       site_name, extracted_at, error_message, created_at, updated_at
+		       site_name, extracted_at, error_message, pinned, created_at, updated_at
 		FROM recipes
 		WHERE %s
-		ORDER BY created_at DESC
+		ORDER BY pinned DESC, created_at DESC
 	`, where)
 
 	if opt.Limit > 0 {
@@ -158,7 +158,7 @@ func (r *RecipeRepo) ClaimQueued() (*model.Recipe, error) {
 		)
 		RETURNING id, url, normalized_url, status, source_type,
 		          title, summary, image_url, ingredients, steps,
-		          site_name, extracted_at, error_message, created_at, updated_at
+		          site_name, extracted_at, error_message, pinned, created_at, updated_at
 	`)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -224,4 +224,23 @@ func (r *RecipeRepo) Delete(id uuid.UUID) error {
 		return fmt.Errorf("delete recipe: %w", err)
 	}
 	return nil
+}
+
+// TogglePin flips the pinned status of a recipe and returns the new value.
+func (r *RecipeRepo) TogglePin(id uuid.UUID) (bool, error) {
+	var pinned bool
+	err := r.db.Get(&pinned, `
+		UPDATE recipes
+		SET pinned = NOT pinned,
+		    updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+		WHERE id = ?
+		RETURNING pinned
+	`, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrNotFound
+	}
+	if err != nil {
+		return false, fmt.Errorf("toggle pin: %w", err)
+	}
+	return pinned, nil
 }

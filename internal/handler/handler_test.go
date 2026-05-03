@@ -94,6 +94,14 @@ func (r *fakeRepo) Delete(id uuid.UUID) error {
 	return nil
 }
 
+func (r *fakeRepo) TogglePin(id uuid.UUID) (bool, error) {
+	if rec, ok := r.byID[id.String()]; ok {
+		rec.Pinned = !rec.Pinned
+		return rec.Pinned, nil
+	}
+	return false, repository.ErrNotFound
+}
+
 // Compile-time interface check.
 var _ handler.Repo = (*fakeRepo)(nil)
 
@@ -105,6 +113,7 @@ func newTestRouter(h *handler.Handler) http.Handler {
 	r.Post("/api/recipes", h.Create)
 	r.Get("/api/recipes/{id}", h.Get)
 	r.Delete("/api/recipes/{id}", h.Delete)
+	r.Patch("/api/recipes/{id}/pin", h.TogglePin)
 	r.Post("/api/recipes/{id}/retry", h.Retry)
 	return r
 }
@@ -396,5 +405,52 @@ func TestDeleteHandler_DeletesRecipe(t *testing.T) {
 	}
 	if _, err := repo.FindByID(recipe.ID); err != repository.ErrNotFound {
 		t.Error("recipe not deleted")
+	}
+}
+
+func TestTogglePinHandler(t *testing.T) {
+	_, repo, router := setup(t)
+
+	recipe := &model.Recipe{
+		ID:            uuid.New(),
+		URL:           "https://example.com/recipe",
+		NormalizedURL: "https://example.com/recipe",
+		Status:        model.StatusReady,
+		SourceType:    model.SourceBlog,
+		Pinned:        false,
+	}
+	repo.add(recipe)
+
+	// Pin it
+	req := httptest.NewRequest(http.MethodPatch, "/api/recipes/"+recipe.ID.String()+"/pin", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("Pin: status %d, want 200", w.Code)
+	}
+	var resp map[string]bool
+	json.NewDecoder(w.Body).Decode(&resp)
+	if !resp["pinned"] {
+		t.Error("expected pinned: true")
+	}
+	if !recipe.Pinned {
+		t.Error("model not updated to pinned")
+	}
+
+	// Unpin it
+	req = httptest.NewRequest(http.MethodPatch, "/api/recipes/"+recipe.ID.String()+"/pin", nil)
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("Unpin: status %d, want 200", w.Code)
+	}
+	json.NewDecoder(w.Body).Decode(&resp)
+	if resp["pinned"] {
+		t.Error("expected pinned: false")
+	}
+	if recipe.Pinned {
+		t.Error("model not updated to unpinned")
 	}
 }
