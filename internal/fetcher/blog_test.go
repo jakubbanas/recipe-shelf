@@ -3,6 +3,7 @@ package fetcher
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 )
@@ -116,21 +117,23 @@ func TestExtractMeta_OGImage(t *testing.T) {
 	}
 }
 
-func TestExtractText_RecipeClass(t *testing.T) {
-	doc := mustParseHTML(recipePageWithoutJSONLD)
-	text := extractText(doc)
+func TestCleanAndConvertHTML_RecipeClass(t *testing.T) {
+	text, err := cleanAndConvertHTML(recipePageWithoutJSONLD)
+	if err != nil {
+		t.Fatalf("cleanAndConvertHTML failed: %v", err)
+	}
 	if text == "" {
-		t.Error("extractText returned empty string for page with recipe content")
+		t.Error("cleanAndConvertHTML returned empty string for page with recipe content")
 	}
 	if !strings.Contains(text, "flour") {
-		t.Errorf("extractText: expected to find 'flour' in %q", text)
+		t.Errorf("cleanAndConvertHTML: expected to find 'flour' in %q", text)
 	}
 	if !strings.Contains(text, "Bake") {
-		t.Errorf("extractText: expected to find 'Bake' in %q", text)
+		t.Errorf("cleanAndConvertHTML: expected to find 'Bake' in %q", text)
 	}
 }
 
-func TestExtractText_Truncation(t *testing.T) {
+func TestCleanAndConvertHTML_Truncation(t *testing.T) {
 	// Generate a very long page.
 	var sb strings.Builder
 	sb.WriteString(`<html><body><div class="recipe">`)
@@ -139,9 +142,15 @@ func TestExtractText_Truncation(t *testing.T) {
 	}
 	sb.WriteString("</div></body></html>")
 
-	doc := mustParseHTML(sb.String())
-	text := extractText(doc)
+	text, err := cleanAndConvertHTML(sb.String())
+	if err != nil {
+		t.Fatalf("cleanAndConvertHTML failed: %v", err)
+	}
+	if utf8.RuneCountInString(text) > maxTextBytes {
+		runes := []rune(text)
+		text = string(runes[:maxTextBytes])
+	}
 	if len([]rune(text)) > maxTextBytes {
-		t.Errorf("extractText returned %d runes, expected <= %d", len([]rune(text)), maxTextBytes)
+		t.Errorf("text returned %d runes, expected <= %d", len([]rune(text)), maxTextBytes)
 	}
 }

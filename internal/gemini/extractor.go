@@ -88,10 +88,6 @@ func (e *GeminiExtractor) Extract(ctx context.Context, fetch fetcher.FetchResult
 }
 
 func buildPrompt(content string) string {
-	const maxContent = 4000
-	if len([]rune(content)) > maxContent {
-		content = string([]rune(content)[:maxContent])
-	}
 	return `You are a recipe extraction assistant.
 Extract recipe information from the following content and return ONLY valid JSON.
 

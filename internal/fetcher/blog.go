@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	md "github.com/JohannesKaufmann/html-to-markdown"
+	"github.com/PuerkitoBio/goquery"
 	"golang.org/x/net/html"
 
 	"recipe-shelf/internal/model"
@@ -66,7 +69,15 @@ func (f *BlogFetcher) Fetch(ctx context.Context, recipe model.Recipe) (FetchResu
 	}
 
 	// Fallback: extract relevant text for Gemini.
-	result.RawText = extractText(doc)
+	markdown, err := cleanAndConvertHTML(string(body))
+	if err != nil {
+		return FetchResult{}, fmt.Errorf("clean and convert HTML: %w", err)
+	}
+	if utf8.RuneCountInString(markdown) > maxTextBytes {
+		runes := []rune(markdown)
+		markdown = string(runes[:maxTextBytes])
+	}
+	result.RawText = strings.TrimSpace(markdown)
 	return result, nil
 }
 
@@ -257,81 +268,44 @@ func parseInstructions(raw interface{}) []string {
 	return nil
 }
 
-// extractText walks the HTML tree and collects text from recipe-relevant elements.
-func extractText(n *html.Node) string {
-	var b strings.Builder
-	collectText(n, &b, false)
-	text := b.String()
-	// Truncate to maxTextBytes (respect UTF-8 boundaries).
-	if utf8.RuneCountInString(text) > maxTextBytes {
-		runes := []rune(text)
-		text = string(runes[:maxTextBytes])
-	}
-	return strings.TrimSpace(text)
-}
-
-// skipTags are elements whose content we skip entirely.
-var skipTags = map[string]bool{
-	"script": true, "style": true, "nav": true, "footer": true,
-	"header": true, "aside": true, "form": true, "button": true,
-	"svg": true, "noscript": true, "iframe": true,
-}
-
-// recipeKeywords in class/id attributes signal recipe-relevant content.
-var recipeKeywords = []string{"recipe", "ingredient", "instruction", "step", "direction", "method"}
-
-func hasRecipeClass(n *html.Node) bool {
-	for _, a := range n.Attr {
-		if a.Key == "class" || a.Key == "id" {
-			lower := strings.ToLower(a.Val)
-			for _, kw := range recipeKeywords {
-				if strings.Contains(lower, kw) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-func collectText(n *html.Node, b *strings.Builder, inRecipe bool) {
-	if n.Type == html.ElementNode && skipTags[n.Data] {
-		return
+func cleanAndConvertHTML(htmlStr string) (string, error) {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))
+	if err != nil {
+		return "", err
 	}
 
-	if n.Type == html.ElementNode {
-		if hasRecipeClass(n) {
-			inRecipe = true
-		}
+	// Remove noise
+	doc.Find("script, style, nav, footer, header, img, noscript, iframe").Remove()
+
+	// Isolate core content
+	var content *goquery.Selection
+	if main := doc.Find("main"); main.Length() > 0 {
+		content = main
+	} else if divContent := doc.Find("#content"); divContent.Length() > 0 {
+		content = divContent
+	} else {
+		content = doc.Find("body")
 	}
 
-	if n.Type == html.TextNode && inRecipe {
-		text := strings.TrimSpace(n.Data)
-		if text != "" {
-			b.WriteString(text)
-			b.WriteString(" ")
-		}
+	// Replace links with their text
+	content.Find("a").Each(func(i int, s *goquery.Selection) {
+		s.ReplaceWithHtml(s.Text())
+	})
+
+	isolatedHTML, err := content.Html()
+	if err != nil {
+		return "", err
 	}
 
-	// Also capture headings and list items even outside recipe sections,
-	// as a broader fallback.
-	if n.Type == html.ElementNode && !inRecipe {
-		switch n.Data {
-		case "h1", "h2", "h3", "li", "p":
-			var inner strings.Builder
-			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				collectText(c, &inner, false)
-			}
-			text := strings.TrimSpace(inner.String())
-			if text != "" {
-				b.WriteString(text)
-				b.WriteString(" ")
-			}
-			return
-		}
+	converter := md.NewConverter("", true, nil)
+	markdown, err := converter.ConvertString(isolatedHTML)
+	if err != nil {
+		return "", err
 	}
 
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		collectText(c, b, inRecipe)
-	}
+	// Strip excessive newlines
+	re := regexp.MustCompile(`\n{3,}`)
+	markdown = re.ReplaceAllString(markdown, "\n\n")
+
+	return markdown, nil
 }
