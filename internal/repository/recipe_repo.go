@@ -244,3 +244,38 @@ func (r *RecipeRepo) TogglePin(id uuid.UUID) (bool, error) {
 	}
 	return pinned, nil
 }
+
+// RequeueFailed resets all failed recipes back to 'queued' status and clears error messages.
+// Returns the number of recipes requeued.
+func (r *RecipeRepo) RequeueFailed() (int64, error) {
+	result, err := r.db.Exec(`
+		UPDATE recipes
+		SET status        = 'queued',
+		    error_message = NULL,
+		    updated_at    = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+		WHERE status = 'failed'
+	`)
+	if err != nil {
+		return 0, fmt.Errorf("requeue failed recipes: %w", err)
+	}
+	return result.RowsAffected()
+}
+
+// FindFailed returns all recipes with status 'failed' ordered by created_at.
+func (r *RecipeRepo) FindFailed() ([]model.Recipe, error) {
+	var recipes []model.Recipe
+	err := r.db.Select(&recipes, `
+		SELECT id, url, normalized_url, status, source_type,
+		       title, summary, image_url, ingredients, steps,
+		       site_name, extracted_at, error_message, pinned, created_at, updated_at
+		FROM recipes
+		WHERE status = 'failed'
+		ORDER BY created_at ASC
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("find failed recipes: %w", err)
+	}
+	return recipes, nil
+}
+
+

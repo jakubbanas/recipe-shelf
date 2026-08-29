@@ -89,27 +89,36 @@ func (p *Pool) runWith(ctx context.Context, id int, repo Repo) {
 	}
 }
 
+// ProcessRecipe processes a single recipe (fetch -> extract -> save thumbnail -> update db).
+func (p *Pool) ProcessRecipe(ctx context.Context, recipe model.Recipe) error {
+	return p.processRecipeWith(ctx, recipe, p.repo)
+}
+
 func (p *Pool) processOneWith(ctx context.Context, repo Repo) error {
 	recipe, err := repo.ClaimQueued()
 	if err != nil {
 		return err // ErrNotFound or DB error
 	}
+	_ = p.processRecipeWith(ctx, *recipe, repo)
+	return nil
+}
 
-	log.Printf("worker: claimed recipe %s source=%s url=%s", recipe.ID, recipe.SourceType, recipe.URL)
+func (p *Pool) processRecipeWith(ctx context.Context, recipe model.Recipe, repo Repo) error {
+	log.Printf("worker: processing recipe %s source=%s url=%s", recipe.ID, recipe.SourceType, recipe.URL)
 
-	failWith := func(msg string) {
+	failWith := func(msg string) error {
 		log.Printf("worker: recipe %s failed: %s", recipe.ID, msg)
 		if err := repo.UpdateStatus(recipe.ID, model.StatusFailed, &msg); err != nil {
 			log.Printf("worker: update failed status for %s: %v", recipe.ID, err)
 		}
+		return errors.New(msg)
 	}
 
 	// Fetch content from source.
 	log.Printf("worker: recipe %s fetching content", recipe.ID)
-	fetchResult, err := p.fetcher.Fetch(ctx, *recipe)
+	fetchResult, err := p.fetcher.Fetch(ctx, recipe)
 	if err != nil {
-		failWith("fetch failed: " + err.Error())
-		return nil
+		return failWith("fetch failed: " + err.Error())
 	}
 	log.Printf("worker: recipe %s fetch done text_len=%d image=%v pre_extracted=%v",
 		recipe.ID, len(fetchResult.RawText), fetchResult.ImageURL != "", fetchResult.PreExtracted)
@@ -129,6 +138,7 @@ func (p *Pool) processOneWith(ctx context.Context, repo Repo) error {
 			Steps:       pre.Steps,
 		}); err != nil {
 			log.Printf("worker: update extracted for %s: %v", recipe.ID, err)
+			return err
 		}
 		log.Printf("worker: recipe %s ready (json-ld)", recipe.ID)
 		return nil
@@ -138,8 +148,7 @@ func (p *Pool) processOneWith(ctx context.Context, repo Repo) error {
 	log.Printf("worker: recipe %s sending to gemini text_len=%d", recipe.ID, len(fetchResult.RawText))
 	extraction, err := p.extractor.Extract(ctx, fetchResult)
 	if err != nil {
-		failWith("extraction failed: " + err.Error())
-		return nil
+		return failWith("extraction failed: " + err.Error())
 	}
 	log.Printf("worker: recipe %s gemini done title=%q ingredients=%d steps=%d",
 		recipe.ID, strDeref(extraction.Title), len(extraction.Ingredients), len(extraction.Steps))
@@ -154,6 +163,7 @@ func (p *Pool) processOneWith(ctx context.Context, repo Repo) error {
 		Steps:       extraction.Steps,
 	}); err != nil {
 		log.Printf("worker: update extracted for %s: %v", recipe.ID, err)
+		return err
 	}
 
 	log.Printf("worker: recipe %s ready (gemini)", recipe.ID)
