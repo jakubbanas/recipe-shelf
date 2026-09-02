@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"database/sql"
 	"errors"
 	"log"
 	"net/http"
@@ -13,13 +14,13 @@ import (
 )
 
 // Retry godoc
-// @Summary      Retry failed recipe extraction
+// @Summary      Retry or re-process recipe extraction
 // @Tags         recipes
 // @Produce      json
 // @Param        id   path      string  true  "Recipe UUID"
 // @Success      200  {object}  RecipeResponse
 // @Failure      404  {object}  ErrorResponse
-// @Failure      422  {object}  ErrorResponse  "Recipe is not in failed state"
+// @Failure      409  {object}  ErrorResponse  "Recipe is already queued or processing"
 // @Failure      500  {object}  ErrorResponse
 // @Router       /recipes/{id}/retry [post]
 func (h *Handler) Retry(w http.ResponseWriter, r *http.Request) {
@@ -40,8 +41,8 @@ func (h *Handler) Retry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !recipe.IsFailed() {
-		writeError(w, http.StatusUnprocessableEntity, "only failed recipes can be retried")
+	if recipe.Status == model.StatusQueued || recipe.Status == model.StatusProcessing {
+		writeError(w, http.StatusConflict, "recipe is already being processed")
 		return
 	}
 
@@ -52,5 +53,6 @@ func (h *Handler) Retry(w http.ResponseWriter, r *http.Request) {
 	}
 
 	recipe.Status = model.StatusQueued
+	recipe.ErrorMessage = sql.NullString{}
 	writeJSON(w, http.StatusOK, toResponse(recipe))
 }

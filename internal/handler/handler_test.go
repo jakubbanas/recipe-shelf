@@ -321,7 +321,30 @@ func TestGetHandler_Found(t *testing.T) {
 	}
 }
 
-func TestRetryHandler_OnlyRetriesFailed(t *testing.T) {
+func TestRetryHandler_AlreadyProcessing(t *testing.T) {
+	_, repo, router := setup(t)
+
+	for _, status := range []model.Status{model.StatusQueued, model.StatusProcessing} {
+		rec := &model.Recipe{
+			ID:            uuid.New(),
+			URL:           "https://example.com/recipe-" + string(status),
+			NormalizedURL: "https://example.com/recipe-" + string(status),
+			Status:        status,
+			SourceType:    model.SourceBlog,
+		}
+		repo.add(rec)
+
+		req := httptest.NewRequest(http.MethodPost, "/api/recipes/"+rec.ID.String()+"/retry", nil)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		if w.Code != http.StatusConflict {
+			t.Errorf("status for %s: got %d, want 409", status, w.Code)
+		}
+	}
+}
+
+func TestRetryHandler_ResetsReadyRecipe(t *testing.T) {
 	_, repo, router := setup(t)
 
 	recipe := &model.Recipe{
@@ -330,6 +353,7 @@ func TestRetryHandler_OnlyRetriesFailed(t *testing.T) {
 		NormalizedURL: "https://example.com/recipe",
 		Status:        model.StatusReady,
 		SourceType:    model.SourceBlog,
+		Title:         sql.NullString{String: "Old Title", Valid: true},
 	}
 	repo.add(recipe)
 
@@ -337,11 +361,18 @@ func TestRetryHandler_OnlyRetriesFailed(t *testing.T) {
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
-	if w.Code != http.StatusUnprocessableEntity {
-		t.Errorf("status %d, want 422", w.Code)
+	if w.Code != http.StatusOK {
+		t.Errorf("status %d, want 200", w.Code)
 	}
-	if recipe.Status != model.StatusReady {
-		t.Errorf("status changed to %q, expected to remain ready", recipe.Status)
+	var resp handler.RecipeResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if resp.Status != string(model.StatusQueued) {
+		t.Errorf("response status %q, want queued", resp.Status)
+	}
+	if recipe.Status != model.StatusQueued {
+		t.Errorf("repo recipe status %q, want queued", recipe.Status)
 	}
 }
 

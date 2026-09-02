@@ -66,7 +66,7 @@ Swagger UI is available at `/swagger/index.html` when the server is running.
 | `handler` | Chi HTTP handlers for REST API and serving the SPA |
 | `worker` | Goroutine pool; graceful shutdown via context cancellation |
 | `fetcher` | Source-specific content fetch (Instagram, Facebook, blog, YouTube); detects JSON-LD to skip Gemini |
-| `gemini` | Gemini API client; strict JSON prompt, 4000-char input cap |
+| `gemini` | Gemini API client; strict JSON prompt |
 | `thumbnail` | Image downloader and scaler (max 800px, JPEG conversion) |
 | `urlutil` | URL normalization (strips tracking params), source detection |
 | `testutil` | Mock implementations for use in tests |

@@ -1,7 +1,6 @@
 package gemini
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -100,22 +99,5 @@ func TestBuildPrompt(t *testing.T) {
 		if len(prompt) == 0 {
 			t.Errorf("prompt does not contain %q", want)
 		}
-	}
-}
-
-func TestBuildPromptTruncates(t *testing.T) {
-	// Content longer than 4000 runes should be truncated to exactly 4000.
-	// Use a character that doesn't appear in the prompt template.
-	marker := string([]rune{0x2603}) // snowman ☃
-	long := strings.Repeat(marker, 5000)
-
-	prompt := buildPrompt(long)
-
-	count := strings.Count(prompt, marker)
-	if count > 4000 {
-		t.Errorf("prompt has %d content chars, expected <= 4000 after truncation", count)
-	}
-	if count < 3990 {
-		t.Errorf("prompt has only %d content chars, truncation may be too aggressive", count)
 	}
 }

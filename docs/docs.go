@@ -23,15 +23,32 @@ const docTemplate = `{
                 "tags": [
                     "recipes"
                 ],
-                "summary": "List all recipes",
+                "summary": "List recipes with search and pagination",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Search query",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Results per page (default 10)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/handler.RecipeResponse"
-                            }
+                            "$ref": "#/definitions/handler.ListResponse"
                         }
                     },
                     "500": {
@@ -170,6 +187,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/recipes/{id}/pin": {
+            "patch": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "recipes"
+                ],
+                "summary": "Toggle pin status of a recipe",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Recipe UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/recipes/{id}/retry": {
             "post": {
                 "produces": [
@@ -178,7 +238,7 @@ const docTemplate = `{
                 "tags": [
                     "recipes"
                 ],
-                "summary": "Retry failed recipe extraction",
+                "summary": "Retry or re-process recipe extraction",
                 "parameters": [
                     {
                         "type": "string",
@@ -201,8 +261,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
-                    "422": {
-                        "description": "Recipe is not in failed state",
+                    "409": {
+                        "description": "Recipe is already queued or processing",
                         "schema": {
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
@@ -234,6 +294,20 @@ const docTemplate = `{
                 }
             }
         },
+        "handler.ListResponse": {
+            "type": "object",
+            "properties": {
+                "recipes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handler.RecipeResponse"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "handler.RecipeResponse": {
             "type": "object",
             "properties": {
@@ -257,6 +331,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "pinned": {
+                    "type": "boolean"
                 },
                 "site_name": {
                     "type": "string"

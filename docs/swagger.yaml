@@ -10,6 +10,15 @@ definitions:
       error:
         type: string
     type: object
+  handler.ListResponse:
+    properties:
+      recipes:
+        items:
+          $ref: '#/definitions/handler.RecipeResponse'
+        type: array
+      total:
+        type: integer
+    type: object
   handler.RecipeResponse:
     properties:
       created_at:
@@ -26,6 +35,8 @@ definitions:
         items:
           type: string
         type: array
+      pinned:
+        type: boolean
       site_name:
         type: string
       source_type:
@@ -54,20 +65,31 @@ info:
 paths:
   /recipes:
     get:
+      parameters:
+      - description: Search query
+        in: query
+        name: q
+        type: string
+      - description: Page number (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Results per page (default 10)
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            items:
-              $ref: '#/definitions/handler.RecipeResponse'
-            type: array
+            $ref: '#/definitions/handler.ListResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
-      summary: List all recipes
+      summary: List recipes with search and pagination
       tags:
       - recipes
     post:
@@ -153,6 +175,34 @@ paths:
       summary: Get a recipe by ID
       tags:
       - recipes
+  /recipes/{id}/pin:
+    patch:
+      parameters:
+      - description: Recipe UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Toggle pin status of a recipe
+      tags:
+      - recipes
   /recipes/{id}/retry:
     post:
       parameters:
@@ -172,15 +222,15 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
-        "422":
-          description: Recipe is not in failed state
+        "409":
+          description: Recipe is already queued or processing
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
-      summary: Retry failed recipe extraction
+      summary: Retry or re-process recipe extraction
       tags:
       - recipes
 swagger: "2.0"
