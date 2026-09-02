@@ -154,3 +154,49 @@ func TestCleanAndConvertHTML_Truncation(t *testing.T) {
 		t.Errorf("text returned %d runes, expected <= %d", len([]rune(text)), maxTextBytes)
 	}
 }
+
+func TestExtractJSONLD_Author(t *testing.T) {
+	htmlStr := `<!DOCTYPE html>
+<html>
+<head>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Recipe",
+    "name": "Pancake",
+    "recipeIngredient": ["flour", "milk"],
+    "recipeInstructions": ["mix", "cook"],
+    "author": {
+      "@type": "Person",
+      "name": "Jane Doe"
+    }
+  }
+  </script>
+</head>
+<body></body>
+</html>`
+	doc := mustParseHTML(htmlStr)
+	pre := extractJSONLD(doc)
+	if pre == nil {
+		t.Fatal("expected pre-extracted recipe, got nil")
+	}
+	if pre.Author != "Jane Doe" {
+		t.Errorf("Author: got %q, want %q", pre.Author, "Jane Doe")
+	}
+}
+
+func TestExtractMeta_Author(t *testing.T) {
+	htmlStr := `<!DOCTYPE html>
+<html>
+<head>
+  <meta name="author" content="Chef Mario">
+</head>
+<body></body>
+</html>`
+	doc := mustParseHTML(htmlStr)
+	var res FetchResult
+	extractMeta(doc, &res)
+	if res.SiteName != "Chef Mario" {
+		t.Errorf("SiteName: got %q, want %q", res.SiteName, "Chef Mario")
+	}
+}

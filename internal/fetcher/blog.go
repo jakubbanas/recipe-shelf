@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -58,13 +59,21 @@ func (f *BlogFetcher) Fetch(ctx context.Context, recipe model.Recipe) (FetchResu
 
 	result := FetchResult{}
 
-	// Extract og:image and og:site_name from meta tags.
+	// Extract og:image, og:site_name, and author from meta tags.
 	extractMeta(doc, &result)
 
 	// Try JSON-LD fast path first.
 	if pre := extractJSONLD(doc); pre != nil {
 		result.PreExtracted = true
 		result.ExtractionResult = pre
+		if result.SiteName == "" && pre.Author != "" {
+			result.SiteName = pre.Author
+		}
+		if result.SiteName == "" {
+			if u, err := url.Parse(recipe.URL); err == nil {
+				result.SiteName = strings.TrimPrefix(u.Hostname(), "www.")
+			}
+		}
 		return result, nil
 	}
 
@@ -78,19 +87,26 @@ func (f *BlogFetcher) Fetch(ctx context.Context, recipe model.Recipe) (FetchResu
 		markdown = string(runes[:maxTextBytes])
 	}
 	result.RawText = strings.TrimSpace(markdown)
+
+	if result.SiteName == "" {
+		if u, err := url.Parse(recipe.URL); err == nil {
+			result.SiteName = strings.TrimPrefix(u.Hostname(), "www.")
+		}
+	}
+
 	return result, nil
 }
 
-// extractMeta walks the tree looking for og:image and og:site_name meta tags.
+// extractMeta walks the tree looking for og:image, og:site_name, and author meta tags.
 func extractMeta(n *html.Node, result *FetchResult) {
 	if n.Type == html.ElementNode && n.Data == "meta" {
 		var prop, content string
 		for _, a := range n.Attr {
-			switch a.Key {
+			switch strings.ToLower(a.Key) {
 			case "property", "name":
-				prop = a.Val
+				prop = strings.ToLower(a.Val)
 			case "content":
-				content = a.Val
+				content = strings.TrimSpace(a.Val)
 			}
 		}
 		switch prop {
@@ -99,7 +115,11 @@ func extractMeta(n *html.Node, result *FetchResult) {
 				result.ImageURL = content
 			}
 		case "og:site_name":
-			if result.SiteName == "" {
+			if result.SiteName == "" && content != "" {
+				result.SiteName = content
+			}
+		case "author", "article:author", "twitter:creator":
+			if result.SiteName == "" && content != "" {
 				result.SiteName = content
 			}
 		}
@@ -117,6 +137,8 @@ type jsonLDRecipe struct {
 	Image        interface{} `json:"image"` // can be string or object
 	Ingredients  []string    `json:"recipeIngredient"`
 	Instructions interface{} `json:"recipeInstructions"` // can be string, []string, or []HowToStep
+	Author       interface{} `json:"author"`
+	Publisher    interface{} `json:"publisher"`
 }
 
 type howToStep struct {
@@ -202,13 +224,40 @@ func tryDecodeRecipe(raw json.RawMessage) *PreExtractedResult {
 		return nil
 	}
 
+	author := parseAuthorOrPublisher(r.Author)
+	if author == "" {
+		author = parseAuthorOrPublisher(r.Publisher)
+	}
+
 	pre := &PreExtractedResult{
 		Title:       r.Name,
 		Summary:     r.Description,
 		Ingredients: r.Ingredients,
 		Steps:       steps,
+		Author:      author,
 	}
 	return pre
+}
+
+func parseAuthorOrPublisher(raw interface{}) string {
+	if raw == nil {
+		return ""
+	}
+	switch v := raw.(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case map[string]interface{}:
+		if name, ok := v["name"].(string); ok {
+			return strings.TrimSpace(name)
+		}
+	case []interface{}:
+		for _, item := range v {
+			if s := parseAuthorOrPublisher(item); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
 }
 
 func parseInstructions(raw interface{}) []string {

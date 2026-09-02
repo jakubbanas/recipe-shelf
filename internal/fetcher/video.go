@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	ytdlp "github.com/lrstanley/go-ytdlp"
 
@@ -22,6 +23,8 @@ type infoDict struct {
 	Thumbnail   *string `json:"thumbnail"`
 	Uploader    *string `json:"uploader"`
 	UploaderID  *string `json:"uploader_id"`
+	Channel     *string `json:"channel"`
+	Creator     *string `json:"creator"`
 }
 
 func (f *VideoFetcher) Fetch(ctx context.Context, recipe model.Recipe) (FetchResult, error) {
@@ -44,10 +47,18 @@ func (f *VideoFetcher) Fetch(ctx context.Context, recipe model.Recipe) (FetchRes
 	if info.Thumbnail != nil {
 		thumbnail = *info.Thumbnail
 	}
-	if info.Uploader != nil {
+	if info.Uploader != nil && *info.Uploader != "" {
 		siteName = *info.Uploader
-	} else if info.UploaderID != nil {
+	} else if info.Channel != nil && *info.Channel != "" {
+		siteName = *info.Channel
+	} else if info.Creator != nil && *info.Creator != "" {
+		siteName = *info.Creator
+	} else if info.UploaderID != nil && *info.UploaderID != "" {
 		siteName = *info.UploaderID
+	}
+
+	if recipe.SourceType == model.SourceInstagram && siteName != "" && !strings.Contains(siteName, " ") && !strings.HasPrefix(siteName, "@") {
+		siteName = "@" + siteName
 	}
 
 	return FetchResult{

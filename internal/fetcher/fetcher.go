@@ -28,6 +28,7 @@ type PreExtractedResult struct {
 	Summary     string
 	Ingredients []string
 	Steps       []string
+	Author      string
 }
 
 // Fetcher is the interface for retrieving recipe content from a URL.

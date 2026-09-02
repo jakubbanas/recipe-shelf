@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -128,12 +130,19 @@ func (p *Pool) processRecipeWith(ctx context.Context, recipe model.Recipe, repo 
 		pre := fetchResult.ExtractionResult
 		log.Printf("worker: recipe %s using json-ld fast path title=%q ingredients=%d steps=%d",
 			recipe.ID, pre.Title, len(pre.Ingredients), len(pre.Steps))
+		siteName := fetchResult.SiteName
+		if siteName == "" && pre.Author != "" {
+			siteName = pre.Author
+		}
+		if siteName == "" {
+			siteName = fallbackHostname(recipe.URL)
+		}
 		localImage := p.saveThumbnail(ctx, recipe.ID.String(), fetchResult.ImageURL)
 		if err := repo.UpdateExtracted(recipe.ID, repository.ExtractionResult{
 			Title:       ptrOrNil(pre.Title),
 			Summary:     ptrOrNil(pre.Summary),
 			ImageURL:    ptrOrNil(localImage),
-			SiteName:    ptrOrNil(fetchResult.SiteName),
+			SiteName:    ptrOrNil(siteName),
 			Ingredients: pre.Ingredients,
 			Steps:       pre.Steps,
 		}); err != nil {
@@ -153,12 +162,20 @@ func (p *Pool) processRecipeWith(ctx context.Context, recipe model.Recipe, repo 
 	log.Printf("worker: recipe %s gemini done title=%q ingredients=%d steps=%d",
 		recipe.ID, strDeref(extraction.Title), len(extraction.Ingredients), len(extraction.Steps))
 
+	siteName := extraction.SiteName
+	if siteName == "" {
+		siteName = fetchResult.SiteName
+	}
+	if siteName == "" {
+		siteName = fallbackHostname(recipe.URL)
+	}
+
 	localImage := p.saveThumbnail(ctx, recipe.ID.String(), fetchResult.ImageURL)
 	if err := repo.UpdateExtracted(recipe.ID, repository.ExtractionResult{
 		Title:       extraction.Title,
 		Summary:     extraction.Summary,
 		ImageURL:    ptrOrNil(localImage),
-		SiteName:    ptrOrNil(extraction.SiteName),
+		SiteName:    ptrOrNil(siteName),
 		Ingredients: extraction.Ingredients,
 		Steps:       extraction.Steps,
 	}); err != nil {
@@ -168,6 +185,14 @@ func (p *Pool) processRecipeWith(ctx context.Context, recipe model.Recipe, repo 
 
 	log.Printf("worker: recipe %s ready (gemini)", recipe.ID)
 	return nil
+}
+
+func fallbackHostname(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(u.Hostname(), "www.")
 }
 
 // saveThumbnail downloads and converts the image at imageURL to a local WebP

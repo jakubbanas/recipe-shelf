@@ -291,8 +291,20 @@
       letter-spacing: -.02em;
       line-height: 1.3;
     }
-    .rsummary { font-size: 15px; color: var(--text-2); line-height: 1.6; }
-    .site     { font-size: 12px; color: var(--text-3); }
+    .site {
+      font-size: 12px;
+      color: var(--text-2);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 200px;
+    }
+    .site::before {
+      content: '·';
+      margin-right: 6px;
+      color: var(--text-3);
+    }
     .rlink {
       display: inline;
       font-size: 13px;
@@ -603,6 +615,7 @@
                 <div class="card-top">
                   <span class="badge" x-show="rec.status !== 'ready'" :class="`badge-${rec.status}`" x-text="rec.status"></span>
                   <span class="tag" x-text="rec.source_type"></span>
+                  <span class="site" x-show="authorName(rec)" x-text="authorName(rec)"></span>
                   <div style="flex:1"></div>
                   <button x-show="rec.pinned" @click.stop="togglePin(rec)" class="pin-btn" :class="{'is-pinned': rec.pinned}" :title="rec.pinned ? 'Unpin' : 'Pin'">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :fill="rec.pinned ? 'currentColor' : 'none'">
@@ -678,7 +691,7 @@
             <div class="card-top">
               <span class="badge" :class="`badge-${recipe?.status}`" x-text="recipe?.status"></span>
               <span class="tag" x-text="recipe?.source_type"></span>
-              <span x-show="recipe?.site_name" class="site" x-text="recipe?.site_name"></span>
+              <span class="site" x-show="authorName(recipe)" x-text="authorName(recipe)"></span>
               <div style="flex:1"></div>
               <div class="card-actions">
                 <button
@@ -1067,8 +1080,14 @@
       },
 
       // ── Helpers ───────────────────────────────────────────────────────────────
+      authorName(rec) {
+        if (!rec) return '';
+        if (rec.site_name && rec.site_name.trim()) return rec.site_name.trim();
+        return this.hostname(rec.url || '');
+      },
+
       hostname(url) {
-        try { return new URL(url).hostname; } catch { return url; }
+        try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
       },
 
       formatDate(iso) {
