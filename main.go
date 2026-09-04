@@ -59,6 +59,7 @@ func main() {
 		r.Patch("/{id}/pin", h.TogglePin)
 		r.Post("/{id}/retry", h.Retry)
 	})
+	r.Get("/api/version", h.Version)
 
 	r.Get("/swagger/*", httpswagger.Handler(
 		httpswagger.URL("/swagger/doc.json"),

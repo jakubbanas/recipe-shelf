@@ -26,7 +26,8 @@ type Repo interface {
 
 // Handler holds shared dependencies for all HTTP handlers.
 type Handler struct {
-	repo Repo
+	repo           Repo
+	ytdlpVersionFn func() string
 }
 
 // New creates a Handler with the given repository.

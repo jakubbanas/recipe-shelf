@@ -485,3 +485,29 @@ func TestTogglePinHandler(t *testing.T) {
 		t.Error("model not updated to unpinned")
 	}
 }
+
+func TestVersionHandler(t *testing.T) {
+	repo := newFakeRepo()
+	h := handler.New(repo)
+	h.SetYtdlpVersionFn(func() string {
+		return "2026.08.19"
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/version", nil)
+	w := httptest.NewRecorder()
+	h.Version(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", w.Code)
+	}
+
+	var resp handler.VersionResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if resp.Ytdlp != "2026.08.19" {
+		t.Fatalf("expected ytdlp 2026.08.19, got %q", resp.Ytdlp)
+	}
+}
+

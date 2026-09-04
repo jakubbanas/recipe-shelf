@@ -40,6 +40,12 @@
     ul, ol { list-style: none; }
 
     /* ── Layout ── */
+    .app-root {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+    }
+
     .wrap {
       max-width: var(--max);
       margin: 0 auto;
@@ -79,7 +85,27 @@
     .back svg { flex-shrink: 0; }
 
     main {
+      flex: 1;
       padding: 16px 0 calc(28px + env(safe-area-inset-bottom, 0px));
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 16px 0 calc(20px + env(safe-area-inset-bottom, 0px));
+      margin-top: auto;
+    }
+
+    .footer-content {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .footer-text {
+      font-size: 12px;
+      color: var(--text-3);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      letter-spacing: .02em;
     }
 
     /* ── Add form ── */
@@ -562,7 +588,7 @@
 </head>
 <body>
 
-<div x-data="app" x-cloak>
+<div x-data="app" class="app-root" x-cloak>
 
   <header>
     <div class="wrap">
@@ -876,6 +902,12 @@
 
     </div><!-- /wrap -->
   </main>
+
+  <footer>
+    <div class="wrap footer-content">
+      <span x-show="ytdlpVersion" class="footer-text" x-text="`yt-dlp ${ytdlpVersion}`"></span>
+    </div>
+  </footer>
 </div><!-- /app -->
 
 <script>
@@ -892,6 +924,7 @@
       total: 0,
       limit: 10,
       hasRecipes: false,
+      ytdlpVersion: '',
 
       // Add form
       newUrl: '',
@@ -915,7 +948,18 @@
       // ── Init ──────────────────────────────────────────────────────────────────
       async init() {
         window.addEventListener('popstate', () => this._navigate());
+        this.fetchVersion();
         await this._navigate();
+      },
+
+      async fetchVersion() {
+        try {
+          const res = await fetch('/api/version');
+          if (res.ok) {
+            const data = await res.json();
+            this.ytdlpVersion = data.ytdlp || '';
+          }
+        } catch {}
       },
 
       async _navigate() {
