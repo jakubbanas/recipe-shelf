@@ -470,7 +470,7 @@
     .search-row { margin-bottom: 24px; position: relative; }
     .search-input {
       width: 100%;
-      padding: 12px 14px 12px 42px;
+      padding: 12px 38px 12px 42px;
       border: 1.5px solid var(--border);
       border-radius: var(--rad-sm);
       background: var(--surface);
@@ -482,6 +482,11 @@
       transition: border-color .15s;
     }
     .search-input:focus { border-color: var(--text); }
+    .search-input::-webkit-search-cancel-button,
+    .search-input::-webkit-search-decoration {
+      -webkit-appearance: none;
+      appearance: none;
+    }
     .search-icon {
       position: absolute;
       left: 14px;
@@ -489,6 +494,34 @@
       transform: translateY(-50%);
       color: var(--text-3);
       pointer-events: none;
+      display: flex;
+      align-items: center;
+    }
+    .search-clear {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-3);
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      transition: color .15s, background-color .15s;
+    }
+    .search-clear:hover {
+      color: var(--text);
+      background-color: var(--border);
+    }
+    .search-clear:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 1px;
     }
 
     .pagination {
@@ -571,7 +604,7 @@
         </div>
 
         <!-- Search -->
-        <div class="search-row" x-show="total > 0 || q">
+        <form class="search-row" @submit.prevent="submitSearch()" role="search" x-show="hasRecipes || total > 0 || q">
           <div class="search-icon">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
               <circle cx="8" cy="8" r="5" stroke="currentColor" stroke-width="1.5"/>
@@ -579,14 +612,29 @@
             </svg>
           </div>
           <input
+            x-ref="searchInput"
             class="search-input"
-            type="text"
+            type="search"
+            name="q"
             x-model="q"
             @input.debounce.400ms="page = 1; loadList()"
+            @keydown.escape="if (q) clearSearch()"
             placeholder="Search your recipes…"
             autocomplete="off"
+            aria-label="Search recipes"
           >
-        </div>
+          <button
+            type="button"
+            class="search-clear"
+            x-show="q"
+            @click="clearSearch()"
+            aria-label="Clear search"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </form>
 
         <!-- Skeletons -->
         <div x-show="loadingList" class="skeletons">
@@ -603,8 +651,9 @@
 
         <!-- Empty -->
         <div x-show="!loadingList && !listError && recipes.length === 0" class="empty">
-          <p class="empty-ttl">No recipes yet</p>
-          <p class="empty-sub">Paste a URL above to get started.</p>
+          <p class="empty-ttl" x-text="q ? 'No recipes found' : 'No recipes yet'"></p>
+          <p class="empty-sub" x-text="q ? 'Try adjusting your search query.' : 'Paste a URL above to get started.'"></p>
+          <button x-show="q" class="btn-ghost" style="margin-top:12px" @click="clearSearch()">Clear search</button>
         </div>
 
         <!-- Recipe list -->
@@ -842,6 +891,7 @@
       page: 1,
       total: 0,
       limit: 10,
+      hasRecipes: false,
 
       // Add form
       newUrl: '',
@@ -875,7 +925,50 @@
         } else {
           this._stopPoll();
           this.view = 'list';
+          const params = new URLSearchParams(window.location.search);
+          const qParam = params.get('q') || '';
+          if (this.q !== qParam) {
+            this.q = qParam;
+            this.page = 1;
+          }
           await this.loadList();
+        }
+      },
+
+      // ── Search ────────────────────────────────────────────────────────────────
+      submitSearch() {
+        this.q = this.q.trim();
+        this.page = 1;
+        this.updateSearchUrl(true);
+        this.loadList();
+      },
+
+      clearSearch() {
+        this.q = '';
+        this.page = 1;
+        this.updateSearchUrl(true);
+        this.loadList();
+        this.$nextTick(() => {
+          this.$refs.searchInput?.focus();
+        });
+      },
+
+      updateSearchUrl(push = true) {
+        const url = new URL(window.location.href);
+        const trimmed = this.q.trim();
+        if (trimmed) {
+          url.searchParams.set('q', trimmed);
+        } else {
+          url.searchParams.delete('q');
+        }
+        const target = (url.pathname || '/') + (url.search ? url.search : '');
+        const current = window.location.pathname + window.location.search;
+        if (target !== current) {
+          if (push) {
+            history.pushState({ q: trimmed }, '', target);
+          } else {
+            history.replaceState({ q: trimmed }, '', target);
+          }
         }
       },
 
@@ -894,6 +987,11 @@
           const data = await res.json();
           this.recipes = data.recipes;
           this.total = data.total;
+          if (!this.q) {
+            this.hasRecipes = data.total > 0;
+          } else if (data.total > 0) {
+            this.hasRecipes = true;
+          }
           this._managePoll();
         } catch {
           this.listError = 'Failed to load recipes.';
@@ -914,6 +1012,11 @@
             const data = await res.json();
             this.recipes = data.recipes;
             this.total = data.total;
+            if (!this.q) {
+              this.hasRecipes = data.total > 0;
+            } else if (data.total > 0) {
+              this.hasRecipes = true;
+            }
             if (!this._hasPending()) this._stopPoll();
           }
         } catch {}
@@ -991,6 +1094,8 @@
       goHome() {
         this._stopPoll();
         this.view = 'list';
+        this.q = '';
+        this.page = 1;
         history.pushState(null, '', '/');
         this.loadList();
       },
