@@ -251,23 +251,6 @@
     .pin-btn:hover { color: var(--text-2); transform: scale(1.1); }
     .pin-btn.is-pinned { color: #d97706; }
 
-    .card-actions {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .action-btn {
-      padding: 10px;
-      margin: -10px;
-      color: var(--text-3);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      transition: color .15s, transform .15s;
-    }
-    .action-btn:hover:not(:disabled) { color: var(--text-2); transform: scale(1.1); }
-    .action-btn:disabled { opacity: .4; cursor: not-allowed; }
-
     .tag {
       font-size: 11px;
       font-weight: 500;
@@ -341,30 +324,6 @@
       transition: color .15s;
     }
     .rlink:hover { color: var(--text-2); }
-    .rlinks {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .rlinks-sep {
-      color: var(--border);
-      font-size: 13px;
-    }
-    .rlink-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      background: none;
-      border: none;
-      padding: 0;
-      font: inherit;
-      cursor: pointer;
-    }
-    .rlink-btn:disabled {
-      opacity: .45;
-      cursor: not-allowed;
-    }
     .spin-icon {
       animation: spin .8s linear infinite;
     }
@@ -462,6 +421,29 @@
       padding-top: 20px;
       border-top: 1px solid var(--border);
     }
+    .del-zone-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .del-zone-sep {
+      color: var(--border);
+      font-size: 13px;
+    }
+    .btn-refresh {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 14px;
+      color: var(--text-3);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      padding: 4px 0;
+      transition: color .15s;
+    }
+    .btn-refresh:hover:not(:disabled) { color: var(--text-2); }
+    .btn-refresh:disabled { opacity: .45; cursor: not-allowed; }
     .btn-del {
       font-size: 14px;
       color: var(--text-3);
@@ -768,49 +750,16 @@
               <span class="tag" x-text="recipe?.source_type"></span>
               <span class="site" x-show="authorName(recipe)" x-text="authorName(recipe)"></span>
               <div style="flex:1"></div>
-              <div class="card-actions">
-                <button
-                  @click="refreshRecipe()"
-                  class="action-btn"
-                  :disabled="refreshing || recipe?.status === 'queued' || recipe?.status === 'processing'"
-                  title="Refresh recipe (process original page again)"
-                  aria-label="Refresh recipe"
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{'spin-icon': refreshing || recipe?.status === 'queued' || recipe?.status === 'processing'}">
-                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-                    <path d="M3 3v5h5"/>
-                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
-                    <path d="M16 16h5v5"/>
-                  </svg>
-                </button>
-                <button @click="togglePin(recipe)" class="pin-btn" :class="{'is-pinned': recipe?.pinned}" :title="recipe?.pinned ? 'Unpin' : 'Pin'" aria-label="Pin recipe">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :fill="recipe?.pinned ? 'currentColor' : 'none'">
-                    <line x1="12" x2="12" y1="17" y2="22"/>
-                    <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>
-                  </svg>
-                </button>
-              </div>
+              <button @click="togglePin(recipe)" class="pin-btn" :class="{'is-pinned': recipe?.pinned}" :title="recipe?.pinned ? 'Unpin' : 'Pin'" aria-label="Pin recipe">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :fill="recipe?.pinned ? 'currentColor' : 'none'">
+                  <line x1="12" x2="12" y1="17" y2="22"/>
+                  <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>
+                </svg>
+              </button>
             </div>
             <h1 x-text="recipe?.title || hostname(recipe?.url || '')"></h1>
             <p x-show="recipe?.summary" class="rsummary" x-text="recipe?.summary"></p>
-            <div class="rlinks">
-              <a :href="recipe?.url" class="rlink" target="_blank" rel="noopener noreferrer">View original ↗</a>
-              <span class="rlinks-sep">·</span>
-              <button
-                @click="refreshRecipe()"
-                :disabled="refreshing || recipe?.status === 'queued' || recipe?.status === 'processing'"
-                class="rlink rlink-btn"
-                title="Process original page again"
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" :class="{'spin-icon': refreshing || recipe?.status === 'queued' || recipe?.status === 'processing'}">
-                  <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-                  <path d="M3 3v5h5"/>
-                  <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
-                  <path d="M16 16h5v5"/>
-                </svg>
-                <span x-text="recipe?.status === 'queued' || recipe?.status === 'processing' ? 'Processing…' : (refreshing ? 'Refreshing…' : 'Refresh')"></span>
-              </button>
-            </div>
+            <a :href="recipe?.url" class="rlink" target="_blank" rel="noopener noreferrer">View original ↗</a>
           </div>
 
           <!-- Pending banner -->
@@ -881,7 +830,24 @@
           <!-- Delete zone -->
           <div class="del-zone">
             <template x-if="!showDeleteConfirm">
-              <button class="btn-del" @click="showDeleteConfirm = true">Delete recipe</button>
+              <div class="del-zone-actions">
+                <button
+                  class="btn-refresh"
+                  @click="refreshRecipe()"
+                  :disabled="refreshing || recipe?.status === 'queued' || recipe?.status === 'processing'"
+                  title="Process original page again"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" :class="{'spin-icon': refreshing || recipe?.status === 'queued' || recipe?.status === 'processing'}">
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                    <path d="M3 3v5h5"/>
+                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                    <path d="M16 16h5v5"/>
+                  </svg>
+                  <span x-text="recipe?.status === 'queued' || recipe?.status === 'processing' ? 'Processing…' : (refreshing ? 'Refreshing…' : 'Refresh recipe')"></span>
+                </button>
+                <span class="del-zone-sep">·</span>
+                <button class="btn-del" @click="showDeleteConfirm = true">Delete recipe</button>
+              </div>
             </template>
             <template x-if="showDeleteConfirm">
               <div class="confirm">
