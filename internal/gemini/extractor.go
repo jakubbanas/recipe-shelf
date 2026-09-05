@@ -53,6 +53,10 @@ type geminiResponse struct {
 
 // Extract sends content to Gemini and returns structured recipe data.
 func (e *GeminiExtractor) Extract(ctx context.Context, fetch fetcher.FetchResult) (ExtractionResult, error) {
+	if e.apiKey == "" {
+		return ExtractionResult{}, fmt.Errorf("GEMINI_API_KEY is not configured")
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 

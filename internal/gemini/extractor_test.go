@@ -1,7 +1,11 @@
 package gemini
 
 import (
+	"context"
+	"strings"
 	"testing"
+
+	"recipe-shelf/internal/fetcher"
 )
 
 func TestParseResponse(t *testing.T) {
@@ -99,5 +103,16 @@ func TestBuildPrompt(t *testing.T) {
 		if len(prompt) == 0 {
 			t.Errorf("prompt does not contain %q", want)
 		}
+	}
+}
+
+func TestExtract_MissingAPIKey(t *testing.T) {
+	e := New("")
+	_, err := e.Extract(context.Background(), fetcher.FetchResult{RawText: "test content"})
+	if err == nil {
+		t.Fatal("expected error for empty API key, got nil")
+	}
+	if !strings.Contains(err.Error(), "GEMINI_API_KEY") {
+		t.Errorf("expected error to mention GEMINI_API_KEY, got: %v", err)
 	}
 }

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"strconv"
 )
@@ -23,7 +24,7 @@ func Load() (*Config, error) {
 
 	geminiKey := os.Getenv("GEMINI_API_KEY")
 	if geminiKey == "" {
-		return nil, fmt.Errorf("GEMINI_API_KEY is required")
+		log.Println("WARNING: GEMINI_API_KEY is not set; Gemini-based recipe extraction will fail until configured")
 	}
 
 	youtubeKey := os.Getenv("YOUTUBE_API_KEY")
