@@ -102,7 +102,7 @@ Return JSON with this exact structure:
 {"title": "string or null", "summary": "one sentence description or null", "ingredients": ["ingredient 1", "ingredient 2"], "steps": ["step 1", "step 2"]}
 
 Rules:
-- ingredients: each item is a single ingredient with quantity and unit if present
+- ingredients: each item is a single ingredient and must always contain a quantity (and unit where applicable). Never list an ingredient without a quantity; if the quantity is not explicitly stated in the content, provide a reasonable estimate or specify "to taste" / "as needed" in the recipe's language
 - steps: each item is one complete cooking instruction
 - If a field cannot be determined, use null for strings or [] for arrays
 - Output ONLY the JSON object, no other text`

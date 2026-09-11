@@ -99,8 +99,8 @@ func TestBuildPrompt(t *testing.T) {
 	if prompt == "" {
 		t.Error("buildPrompt returned empty string")
 	}
-	for _, want := range []string{"ingredients", "steps", "title", content} {
-		if len(prompt) == 0 {
+	for _, want := range []string{"ingredients", "steps", "title", content, "must always contain a quantity"} {
+		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt does not contain %q", want)
 		}
 	}
