@@ -200,3 +200,79 @@ func TestExtractMeta_Author(t *testing.T) {
 		t.Errorf("SiteName: got %q, want %q", res.SiteName, "Chef Mario")
 	}
 }
+
+func TestExtractJSONLD_MultiSection(t *testing.T) {
+	htmlStr := `<!DOCTYPE html>
+<html>
+<head>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Recipe",
+    "name": "Pizza Margherita",
+    "recipeIngredient": [
+      "For the dough:",
+      "500g flour",
+      "325ml water",
+      "7g yeast",
+      "For the toppings:",
+      "200g tomato sauce",
+      "250g mozzarella"
+    ],
+    "recipeInstructions": [
+      {
+        "@type": "HowToSection",
+        "name": "Dough",
+        "itemListElement": [
+          { "@type": "HowToStep", "text": "Mix ingredients." },
+          { "@type": "HowToStep", "text": "Knead for 10 minutes." }
+        ]
+      },
+      {
+        "@type": "HowToSection",
+        "name": "Toppings",
+        "itemListElement": [
+          { "@type": "HowToStep", "text": "Spread sauce and cheese." },
+          { "@type": "HowToStep", "text": "Bake at 250C." }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body></body>
+</html>`
+	doc := mustParseHTML(htmlStr)
+	pre := extractJSONLD(doc)
+	if pre == nil {
+		t.Fatal("expected pre-extracted recipe, got nil")
+	}
+	if len(pre.IngredientSections) != 2 {
+		t.Fatalf("ingredient sections: got %d, want 2", len(pre.IngredientSections))
+	}
+	if pre.IngredientSections[0].Title != "dough" && pre.IngredientSections[0].Title != "Dough" {
+		t.Errorf("ingredient section 0 title: got %q", pre.IngredientSections[0].Title)
+	}
+	if len(pre.IngredientSections[0].Items) != 3 {
+		t.Errorf("ingredient section 0 items: got %d, want 3", len(pre.IngredientSections[0].Items))
+	}
+	if len(pre.IngredientSections[1].Items) != 2 {
+		t.Errorf("ingredient section 1 items: got %d, want 2", len(pre.IngredientSections[1].Items))
+	}
+	if len(pre.Ingredients) != 5 {
+		t.Errorf("flat ingredients: got %d, want 5", len(pre.Ingredients))
+	}
+
+	if len(pre.StepSections) != 2 {
+		t.Fatalf("step sections: got %d, want 2", len(pre.StepSections))
+	}
+	if pre.StepSections[0].Title != "Dough" {
+		t.Errorf("step section 0 title: got %q, want 'Dough'", pre.StepSections[0].Title)
+	}
+	if len(pre.StepSections[0].Items) != 2 {
+		t.Errorf("step section 0 items: got %d, want 2", len(pre.StepSections[0].Items))
+	}
+	if len(pre.Steps) != 4 {
+		t.Errorf("flat steps: got %d, want 4", len(pre.Steps))
+	}
+}

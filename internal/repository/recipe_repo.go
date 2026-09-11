@@ -22,12 +22,14 @@ var ErrNotFound = errors.New("recipe not found")
 
 // ExtractionResult holds the data returned by the extraction pipeline.
 type ExtractionResult struct {
-	Title       *string
-	Summary     *string
-	ImageURL    *string
-	SiteName    *string
-	Ingredients []string
-	Steps       []string
+	Title              *string
+	Summary            *string
+	ImageURL           *string
+	SiteName           *string
+	Ingredients        []string
+	Steps              []string
+	IngredientSections []model.Section
+	StepSections       []model.Section
 }
 
 type RecipeRepo struct {
@@ -171,11 +173,24 @@ func (r *RecipeRepo) ClaimQueued() (*model.Recipe, error) {
 
 // UpdateExtracted writes extraction results and sets status to 'ready'.
 func (r *RecipeRepo) UpdateExtracted(id uuid.UUID, result ExtractionResult) error {
-	ingredients, err := json.Marshal(result.Ingredients)
+	var ingData any
+	if len(result.IngredientSections) > 0 {
+		ingData = result.IngredientSections
+	} else {
+		ingData = result.Ingredients
+	}
+	ingredients, err := json.Marshal(ingData)
 	if err != nil {
 		return fmt.Errorf("marshal ingredients: %w", err)
 	}
-	steps, err := json.Marshal(result.Steps)
+
+	var stepData any
+	if len(result.StepSections) > 0 {
+		stepData = result.StepSections
+	} else {
+		stepData = result.Steps
+	}
+	steps, err := json.Marshal(stepData)
 	if err != nil {
 		return fmt.Errorf("marshal steps: %w", err)
 	}

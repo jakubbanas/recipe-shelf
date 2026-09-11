@@ -24,11 +24,13 @@ type FetchResult struct {
 
 // PreExtractedResult holds structured recipe data extracted without Gemini (e.g. JSON-LD).
 type PreExtractedResult struct {
-	Title       string
-	Summary     string
-	Ingredients []string
-	Steps       []string
-	Author      string
+	Title              string
+	Summary            string
+	Ingredients        []string
+	Steps              []string
+	IngredientSections []model.Section
+	StepSections       []model.Section
+	Author             string
 }
 
 // Fetcher is the interface for retrieving recipe content from a URL.

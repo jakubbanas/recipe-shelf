@@ -6,6 +6,12 @@ import (
 	"github.com/google/uuid"
 )
 
+// Section represents a named component of a recipe (e.g. "Dough", "Toppings", "Sauce").
+type Section struct {
+	Title string   `json:"title,omitempty"`
+	Items []string `json:"items"`
+}
+
 type Status string
 
 const (

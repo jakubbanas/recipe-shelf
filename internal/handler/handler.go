@@ -42,22 +42,25 @@ type ListResponse struct {
 }
 
 // RecipeResponse is the JSON representation of a recipe.
+// RecipeResponse is the JSON representation of a recipe.
 type RecipeResponse struct {
-	ID           string     `json:"id"`
-	URL          string     `json:"url"`
-	Status       string     `json:"status"`
-	SourceType   string     `json:"source_type"`
-	Pinned       bool       `json:"pinned"`
-	Title        *string    `json:"title,omitempty"`
-	Summary      *string    `json:"summary,omitempty"`
-	ImageURL     *string    `json:"image_url,omitempty"`
-	SiteName     *string    `json:"site_name,omitempty"`
-	Ingredients  []string   `json:"ingredients"`
-	Steps        []string   `json:"steps"`
-	ErrorMessage *string    `json:"error_message,omitempty"`
-	ExtractedAt  *time.Time `json:"extracted_at,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID                 string          `json:"id"`
+	URL                string          `json:"url"`
+	Status             string          `json:"status"`
+	SourceType         string          `json:"source_type"`
+	Pinned             bool            `json:"pinned"`
+	Title              *string         `json:"title,omitempty"`
+	Summary            *string         `json:"summary,omitempty"`
+	ImageURL           *string         `json:"image_url,omitempty"`
+	SiteName           *string         `json:"site_name,omitempty"`
+	Ingredients        []string        `json:"ingredients"`
+	Steps              []string        `json:"steps"`
+	IngredientSections []model.Section `json:"ingredient_sections,omitempty"`
+	StepSections       []model.Section `json:"step_sections,omitempty"`
+	ErrorMessage       *string         `json:"error_message,omitempty"`
+	ExtractedAt        *time.Time      `json:"extracted_at,omitempty"`
+	CreatedAt          time.Time       `json:"created_at"`
+	UpdatedAt          time.Time       `json:"updated_at"`
 }
 
 // ErrorResponse is the JSON error envelope.
@@ -72,16 +75,21 @@ type CreateRequest struct {
 
 // toResponse converts a model.Recipe to a RecipeResponse.
 func toResponse(r *model.Recipe) RecipeResponse {
+	ingSections, ingredients := parseSectionsAndFlat(r.Ingredients)
+	stepSections, steps := parseSectionsAndFlat(r.Steps)
+
 	resp := RecipeResponse{
-		ID:          r.ID.String(),
-		URL:         r.URL,
-		Status:      string(r.Status),
-		SourceType:  string(r.SourceType),
-		Pinned:      r.Pinned,
-		Ingredients: parseJSONSlice(r.Ingredients),
-		Steps:       parseJSONSlice(r.Steps),
-		CreatedAt:   parseTime(r.CreatedAt),
-		UpdatedAt:   parseTime(r.UpdatedAt),
+		ID:                 r.ID.String(),
+		URL:                r.URL,
+		Status:             string(r.Status),
+		SourceType:         string(r.SourceType),
+		Pinned:             r.Pinned,
+		Ingredients:        ingredients,
+		Steps:              steps,
+		IngredientSections: ingSections,
+		StepSections:       stepSections,
+		CreatedAt:          parseTime(r.CreatedAt),
+		UpdatedAt:          parseTime(r.UpdatedAt),
 	}
 	if r.Title.Valid {
 		resp.Title = &r.Title.String
@@ -133,4 +141,32 @@ func parseJSONSlice(raw []byte) []string {
 		return nil
 	}
 	return out
+}
+
+// parseSectionsAndFlat parses a JSON column which may be either []model.Section or []string.
+// It returns both the structured sections and the flattened list of strings.
+func parseSectionsAndFlat(raw []byte) ([]model.Section, []string) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+
+	// 1. Try decoding as []model.Section
+	var sections []model.Section
+	if err := json.Unmarshal(raw, &sections); err == nil && len(sections) > 0 {
+		var flat []string
+		for _, s := range sections {
+			flat = append(flat, s.Items...)
+		}
+		if len(flat) > 0 {
+			return sections, flat
+		}
+	}
+
+	// 2. Fallback: decode as legacy []string
+	var flat []string
+	if err := json.Unmarshal(raw, &flat); err == nil && len(flat) > 0 {
+		return []model.Section{{Items: flat}}, flat
+	}
+
+	return nil, nil
 }

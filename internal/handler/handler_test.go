@@ -511,3 +511,110 @@ func TestVersionHandler(t *testing.T) {
 	}
 }
 
+func TestGetRecipe_WithSections(t *testing.T) {
+	_, repo, router := setup(t)
+
+	ingJSON := `[{"title":"Dough","items":["500g flour","325ml water"]},{"title":"Toppings","items":["200g sauce","250g cheese"]}]`
+	stepJSON := `[{"title":"Dough","items":["Mix and knead."]},{"title":"Baking","items":["Bake at 250C."]}]`
+
+	recipe := &model.Recipe{
+		ID:            uuid.New(),
+		URL:           "https://example.com/pizza",
+		NormalizedURL: "https://example.com/pizza",
+		Status:        model.StatusReady,
+		SourceType:    model.SourceBlog,
+		Title:         sql.NullString{String: "Pizza", Valid: true},
+		Ingredients:   []byte(ingJSON),
+		Steps:         []byte(stepJSON),
+		CreatedAt:     time.Now().UTC().Format(time.RFC3339),
+		UpdatedAt:     time.Now().UTC().Format(time.RFC3339),
+	}
+	repo.add(recipe)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/recipes/"+recipe.ID.String(), nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200", w.Code)
+	}
+
+	var resp handler.RecipeResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if len(resp.Ingredients) != 4 {
+		t.Errorf("flat ingredients: got %d, want 4", len(resp.Ingredients))
+	}
+	if len(resp.IngredientSections) != 2 {
+		t.Fatalf("ingredient sections: got %d, want 2", len(resp.IngredientSections))
+	}
+	if resp.IngredientSections[0].Title != "Dough" {
+		t.Errorf("section 0 title: got %q, want 'Dough'", resp.IngredientSections[0].Title)
+	}
+	if len(resp.IngredientSections[0].Items) != 2 {
+		t.Errorf("section 0 items: got %d, want 2", len(resp.IngredientSections[0].Items))
+	}
+
+	if len(resp.Steps) != 2 {
+		t.Errorf("flat steps: got %d, want 2", len(resp.Steps))
+	}
+	if len(resp.StepSections) != 2 {
+		t.Fatalf("step sections: got %d, want 2", len(resp.StepSections))
+	}
+	if resp.StepSections[0].Title != "Dough" {
+		t.Errorf("step section 0 title: got %q, want 'Dough'", resp.StepSections[0].Title)
+	}
+}
+
+func TestGetRecipe_LegacyFlat(t *testing.T) {
+	_, repo, router := setup(t)
+
+	ingJSON := `["200g pasta","100g cheese"]`
+	stepJSON := `["Boil pasta.","Add cheese."]`
+
+	recipe := &model.Recipe{
+		ID:            uuid.New(),
+		URL:           "https://example.com/pasta",
+		NormalizedURL: "https://example.com/pasta",
+		Status:        model.StatusReady,
+		SourceType:    model.SourceBlog,
+		Title:         sql.NullString{String: "Pasta", Valid: true},
+		Ingredients:   []byte(ingJSON),
+		Steps:         []byte(stepJSON),
+		CreatedAt:     time.Now().UTC().Format(time.RFC3339),
+		UpdatedAt:     time.Now().UTC().Format(time.RFC3339),
+	}
+	repo.add(recipe)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/recipes/"+recipe.ID.String(), nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200", w.Code)
+	}
+
+	var resp handler.RecipeResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if len(resp.Ingredients) != 2 {
+		t.Errorf("flat ingredients: got %d, want 2", len(resp.Ingredients))
+	}
+	if len(resp.IngredientSections) != 1 {
+		t.Fatalf("ingredient sections: got %d, want 1", len(resp.IngredientSections))
+	}
+	if resp.IngredientSections[0].Title != "" {
+		t.Errorf("legacy section title: got %q, want ''", resp.IngredientSections[0].Title)
+	}
+
+	if len(resp.Steps) != 2 {
+		t.Errorf("flat steps: got %d, want 2", len(resp.Steps))
+	}
+	if len(resp.StepSections) != 1 {
+		t.Fatalf("step sections: got %d, want 1", len(resp.StepSections))
+	}
+}

@@ -457,6 +457,51 @@
       color: var(--text-3);
       margin-bottom: 12px;
     }
+    .rsec-subttl {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      text-transform: uppercase;
+      color: var(--text-2);
+      margin: 16px 0 8px 0;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .rsec-group:first-child .rsec-subttl {
+      margin-top: 4px;
+    }
+    .rsec-group {
+      margin-bottom: 16px;
+    }
+
+    /* ── Section filter pills ── */
+    .section-filters {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .sec-pill {
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 500;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text-2);
+      cursor: pointer;
+      transition: all .15s ease;
+      line-height: 1.2;
+    }
+    .sec-pill:hover {
+      border-color: var(--text-2);
+      color: var(--text);
+    }
+    .sec-pill.is-active {
+      background: var(--text);
+      border-color: var(--text);
+      color: #fff;
+    }
 
     .ingr { display: flex; flex-direction: column; gap: 8px; }
     .ingr li { font-size: 15px; padding-left: 16px; position: relative; }
@@ -885,28 +930,61 @@
           <!-- Ready: ingredients + steps -->
           <template x-if="recipe?.status === 'ready'">
             <div>
-              <template x-if="recipe.ingredients && recipe.ingredients.length > 0">
+              <!-- Section filter pills if recipe has multiple components -->
+              <div x-show="recipeSections.length > 1" class="section-filters" role="group" aria-label="Filter recipe components">
+                <button
+                  type="button"
+                  class="sec-pill"
+                  :class="{ 'is-active': activeSection === 'all' }"
+                  @click="activeSection = 'all'"
+                >
+                  All
+                </button>
+                <template x-for="secName in recipeSections" :key="secName">
+                  <button
+                    type="button"
+                    class="sec-pill"
+                    :class="{ 'is-active': activeSection === secName }"
+                    @click="activeSection = secName"
+                    x-text="secName"
+                  ></button>
+                </template>
+              </div>
+
+              <!-- Ingredients -->
+              <template x-if="visibleIngredientSections.length > 0">
                 <section class="rsec">
                   <h2 class="rsec-ttl">Ingredients</h2>
-                  <ul class="ingr">
-                    <template x-for="item in recipe.ingredients" :key="item">
-                      <li x-text="item"></li>
-                    </template>
-                  </ul>
+                  <template x-for="(sec, sIdx) in visibleIngredientSections" :key="sIdx">
+                    <div class="rsec-group">
+                      <h3 x-show="sec.title" class="rsec-subttl" x-text="sec.title"></h3>
+                      <ul class="ingr">
+                        <template x-for="item in sec.items" :key="item">
+                          <li x-text="item"></li>
+                        </template>
+                      </ul>
+                    </div>
+                  </template>
                 </section>
               </template>
 
-              <template x-if="recipe.steps && recipe.steps.length > 0">
+              <!-- Instructions -->
+              <template x-if="visibleStepSections.length > 0">
                 <section class="rsec">
                   <h2 class="rsec-ttl">Instructions</h2>
-                  <ol class="steps">
-                    <template x-for="(step, i) in recipe.steps" :key="i">
-                      <li>
-                        <span class="snum" x-text="i + 1"></span>
-                        <span x-text="step"></span>
-                      </li>
-                    </template>
-                  </ol>
+                  <template x-for="(sec, sIdx) in visibleStepSections" :key="sIdx">
+                    <div class="rsec-group">
+                      <h3 x-show="sec.title" class="rsec-subttl" x-text="sec.title"></h3>
+                      <ol class="steps">
+                        <template x-for="(step, i) in sec.items" :key="i">
+                          <li>
+                            <span class="snum" x-text="getStepOffset(sIdx) + i + 1"></span>
+                            <span x-text="step"></span>
+                          </li>
+                        </template>
+                      </ol>
+                    </div>
+                  </template>
                 </section>
               </template>
 
@@ -1036,6 +1114,77 @@
       recipe: null,
       loadingRecipe: false,
       recipeError: null,
+      activeSection: 'all',
+
+      get recipeSections() {
+        if (!this.recipe) return [];
+        const set = new Set();
+        const ingSecs = this.recipe.ingredient_sections || [];
+        const stepSecs = this.recipe.step_sections || [];
+
+        const hasNamedIng = ingSecs.some(s => s.title && s.title.trim());
+        const hasNamedStep = stepSecs.some(s => s.title && s.title.trim());
+        const hasMultiple = ingSecs.length > 1 || stepSecs.length > 1;
+
+        if (!hasNamedIng && !hasNamedStep && !hasMultiple) return [];
+
+        ingSecs.forEach(s => {
+          if (s.title && s.title.trim()) set.add(s.title.trim());
+        });
+        stepSecs.forEach(s => {
+          if (s.title && s.title.trim()) set.add(s.title.trim());
+        });
+        return Array.from(set);
+      },
+
+      matchesSection(secTitle, filter) {
+        if (filter === 'all') return true;
+        if (!secTitle) return true;
+        const s = secTitle.toLowerCase().trim();
+        const f = filter.toLowerCase().trim();
+        return s.includes(f) || f.includes(s);
+      },
+
+      get visibleIngredientSections() {
+        if (!this.recipe) return [];
+        const secs = this.recipe.ingredient_sections;
+        if (!secs || secs.length === 0) {
+          if (this.recipe.ingredients && this.recipe.ingredients.length > 0) {
+            return [{ title: '', items: this.recipe.ingredients }];
+          }
+          return [];
+        }
+        if (this.activeSection === 'all') {
+          return secs;
+        }
+        const filtered = secs.filter(s => this.matchesSection(s.title, this.activeSection));
+        return filtered.length > 0 ? filtered : secs;
+      },
+
+      get visibleStepSections() {
+        if (!this.recipe) return [];
+        const secs = this.recipe.step_sections;
+        if (!secs || secs.length === 0) {
+          if (this.recipe.steps && this.recipe.steps.length > 0) {
+            return [{ title: '', items: this.recipe.steps }];
+          }
+          return [];
+        }
+        if (this.activeSection === 'all') {
+          return secs;
+        }
+        const filtered = secs.filter(s => this.matchesSection(s.title, this.activeSection));
+        return filtered.length > 0 ? filtered : secs;
+      },
+
+      getStepOffset(sectionIndex) {
+        let count = 0;
+        const secs = this.visibleStepSections;
+        for (let i = 0; i < sectionIndex; i++) {
+          count += (secs[i].items || []).length;
+        }
+        return count;
+      },
 
       // Actions
       retrying: false,
@@ -1237,6 +1386,7 @@
         this.loadingRecipe = true;
         this.recipeError = null;
         this.showDeleteConfirm = false;
+        this.activeSection = 'all';
 
         if (push) history.pushState(null, '', `/recipes/${id}`);
 

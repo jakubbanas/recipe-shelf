@@ -219,8 +219,13 @@ func tryDecodeRecipe(raw json.RawMessage) *PreExtractedResult {
 		return nil
 	}
 
-	steps := parseInstructions(r.Instructions)
+	stepSections, steps := parseInstructions(r.Instructions)
 	if len(steps) == 0 {
+		return nil
+	}
+
+	ingSections, ingredients := parseIngredients(r.Ingredients)
+	if len(ingredients) == 0 {
 		return nil
 	}
 
@@ -230,13 +235,86 @@ func tryDecodeRecipe(raw json.RawMessage) *PreExtractedResult {
 	}
 
 	pre := &PreExtractedResult{
-		Title:       r.Name,
-		Summary:     r.Description,
-		Ingredients: r.Ingredients,
-		Steps:       steps,
-		Author:      author,
+		Title:              r.Name,
+		Summary:            r.Description,
+		Ingredients:        ingredients,
+		Steps:              steps,
+		IngredientSections: ingSections,
+		StepSections:       stepSections,
+		Author:             author,
 	}
 	return pre
+}
+
+func parseIngredients(raw []string) ([]model.Section, []string) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+
+	// Check if there are any section headers in the ingredient list.
+	hasHeader := false
+	for _, item := range raw {
+		if isHeader, _ := isIngredientHeader(item); isHeader {
+			hasHeader = true
+			break
+		}
+	}
+
+	if !hasHeader {
+		return []model.Section{{Items: raw}}, raw
+	}
+
+	var sections []model.Section
+	var flat []string
+	current := model.Section{}
+
+	for _, item := range raw {
+		if isHeader, title := isIngredientHeader(item); isHeader {
+			if len(current.Items) > 0 || current.Title != "" {
+				sections = append(sections, current)
+			}
+			current = model.Section{Title: title}
+		} else {
+			clean := strings.TrimSpace(item)
+			if clean != "" {
+				current.Items = append(current.Items, clean)
+				flat = append(flat, clean)
+			}
+		}
+	}
+	if len(current.Items) > 0 {
+		sections = append(sections, current)
+	}
+
+	return sections, flat
+}
+
+func isIngredientHeader(s string) (bool, string) {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "##") || strings.HasPrefix(s, "#") {
+		title := strings.TrimSpace(strings.TrimLeft(s, "#"))
+		return true, strings.TrimSuffix(title, ":")
+	}
+	if strings.HasSuffix(s, ":") && !containsDigit(s) {
+		title := strings.TrimSuffix(s, ":")
+		title = strings.TrimSpace(title)
+		if strings.HasPrefix(strings.ToLower(title), "for the ") {
+			title = strings.TrimSpace(title[8:])
+		}
+		if title != "" {
+			return true, title
+		}
+	}
+	return false, ""
+}
+
+func containsDigit(s string) bool {
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			return true
+		}
+	}
+	return false
 }
 
 func parseAuthorOrPublisher(raw interface{}) string {
@@ -260,26 +338,75 @@ func parseAuthorOrPublisher(raw interface{}) string {
 	return ""
 }
 
-func parseInstructions(raw interface{}) []string {
+type howToSection struct {
+	Type            string          `json:"@type"`
+	Name            string          `json:"name"`
+	ItemListElement json.RawMessage `json:"itemListElement"`
+}
+
+func parseInstructions(raw interface{}) ([]model.Section, []string) {
 	if raw == nil {
-		return nil
+		return nil, nil
 	}
-	// Re-marshal and try various structures.
 	b, _ := json.Marshal(raw)
 
 	// Try []string directly.
 	var strs []string
 	if json.Unmarshal(b, &strs) == nil && len(strs) > 0 {
-		return strs
+		return []model.Section{{Items: strs}}, strs
 	}
 
 	// Try single string.
 	var s string
 	if json.Unmarshal(b, &s) == nil && s != "" {
-		return []string{s}
+		out := []string{s}
+		return []model.Section{{Items: out}}, out
 	}
 
-	// Try []HowToStep.
+	// Try []howToSection or nested HowToSection objects.
+	var rawItems []json.RawMessage
+	if json.Unmarshal(b, &rawItems) == nil && len(rawItems) > 0 {
+		var sections []model.Section
+		var flat []string
+		hasSections := false
+
+		for _, item := range rawItems {
+			var sec howToSection
+			if json.Unmarshal(item, &sec) == nil && (strings.EqualFold(sec.Type, "HowToSection") || len(sec.ItemListElement) > 0) {
+				subSteps := extractStepsFromRaw(sec.ItemListElement)
+				if len(subSteps) > 0 {
+					hasSections = true
+					sections = append(sections, model.Section{
+						Title: sec.Name,
+						Items: subSteps,
+					})
+					flat = append(flat, subSteps...)
+					continue
+				}
+			}
+
+			// Not a HowToSection: try single howToStep
+			var step howToStep
+			if json.Unmarshal(item, &step) == nil {
+				text := step.Text
+				if text == "" {
+					text = step.Name
+				}
+				if text != "" {
+					flat = append(flat, text)
+				}
+			}
+		}
+
+		if hasSections && len(sections) > 0 {
+			return sections, flat
+		}
+		if len(flat) > 0 {
+			return []model.Section{{Items: flat}}, flat
+		}
+	}
+
+	// Try []howToStep
 	var steps []howToStep
 	if json.Unmarshal(b, &steps) == nil {
 		var out []string
@@ -292,30 +419,52 @@ func parseInstructions(raw interface{}) []string {
 				out = append(out, text)
 			}
 		}
-		return out
+		if len(out) > 0 {
+			return []model.Section{{Items: out}}, out
+		}
 	}
 
-	// Try []interface{} with nested HowToSection or HowToStep objects.
-	var items []json.RawMessage
-	if json.Unmarshal(b, &items) == nil {
+	return nil, nil
+}
+
+func extractStepsFromRaw(raw json.RawMessage) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+
+	// Try []howToStep
+	var steps []howToStep
+	if json.Unmarshal(raw, &steps) == nil && len(steps) > 0 {
 		var out []string
-		for _, item := range items {
-			var step howToStep
-			if json.Unmarshal(item, &step) == nil {
-				text := step.Text
-				if text == "" {
-					text = step.Name
-				}
-				if text != "" {
-					out = append(out, text)
-				}
+		for _, s := range steps {
+			text := s.Text
+			if text == "" {
+				text = s.Name
+			}
+			if text != "" {
+				out = append(out, text)
 			}
 		}
-		return out
+		if len(out) > 0 {
+			return out
+		}
+	}
+
+	// Try []string
+	var strs []string
+	if json.Unmarshal(raw, &strs) == nil && len(strs) > 0 {
+		return strs
+	}
+
+	// Try single string
+	var single string
+	if json.Unmarshal(raw, &single) == nil && single != "" {
+		return []string{single}
 	}
 
 	return nil
 }
+
 
 func cleanAndConvertHTML(htmlStr string) (string, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(htmlStr))

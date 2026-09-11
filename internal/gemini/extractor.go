@@ -12,18 +12,21 @@ import (
 	"google.golang.org/api/option"
 
 	"recipe-shelf/internal/fetcher"
+	"recipe-shelf/internal/model"
 )
 
-const model = "gemini-flash-latest"
+const geminiModel = "gemini-flash-latest"
 
 // ExtractionResult is the structured output from Gemini.
 type ExtractionResult struct {
-	Title       *string
-	Summary     *string
-	Ingredients []string
-	Steps       []string
-	ImageURL    string
-	SiteName    string
+	Title              *string
+	Summary            *string
+	Ingredients        []string
+	Steps              []string
+	IngredientSections []model.Section
+	StepSections       []model.Section
+	ImageURL           string
+	SiteName           string
 }
 
 // Extractor is the interface for recipe extraction via Gemini.
@@ -45,10 +48,12 @@ var jsonFenceRE = regexp.MustCompile("(?s)```(?:json)?\\s*(\\{.*?\\})\\s*```")
 var jsonObjectRE = regexp.MustCompile("(?s)\\{.*\\}")
 
 type geminiResponse struct {
-	Title       *string  `json:"title"`
-	Summary     *string  `json:"summary"`
-	Ingredients []string `json:"ingredients"`
-	Steps       []string `json:"steps"`
+	Title              *string         `json:"title"`
+	Summary            *string         `json:"summary"`
+	Ingredients        []string        `json:"ingredients"`
+	Steps              []string        `json:"steps"`
+	IngredientSections []model.Section `json:"ingredient_sections"`
+	StepSections       []model.Section `json:"step_sections"`
 }
 
 // Extract sends content to Gemini and returns structured recipe data.
@@ -66,7 +71,7 @@ func (e *GeminiExtractor) Extract(ctx context.Context, fetch fetcher.FetchResult
 	}
 	defer client.Close()
 
-	m := client.GenerativeModel(model)
+	m := client.GenerativeModel(geminiModel)
 	m.SetTemperature(0)
 
 	prompt := buildPrompt(fetch.RawText)
@@ -82,12 +87,14 @@ func (e *GeminiExtractor) Extract(ctx context.Context, fetch fetcher.FetchResult
 	}
 
 	return ExtractionResult{
-		Title:       parsed.Title,
-		Summary:     parsed.Summary,
-		Ingredients: parsed.Ingredients,
-		Steps:       parsed.Steps,
-		ImageURL:    fetch.ImageURL,
-		SiteName:    fetch.SiteName,
+		Title:              parsed.Title,
+		Summary:            parsed.Summary,
+		Ingredients:        parsed.Ingredients,
+		Steps:              parsed.Steps,
+		IngredientSections: parsed.IngredientSections,
+		StepSections:       parsed.StepSections,
+		ImageURL:           fetch.ImageURL,
+		SiteName:           fetch.SiteName,
 	}, nil
 }
 
@@ -99,11 +106,28 @@ Content:
 ` + content + `
 
 Return JSON with this exact structure:
-{"title": "string or null", "summary": "one sentence description or null", "ingredients": ["ingredient 1", "ingredient 2"], "steps": ["step 1", "step 2"]}
+{
+  "title": "string or null",
+  "summary": "one sentence description or null",
+  "ingredient_sections": [
+    {
+      "title": "Section name (e.g. 'Dough', 'Toppings', 'Sauce') or null if only one general component",
+      "items": ["ingredient 1", "ingredient 2"]
+    }
+  ],
+  "step_sections": [
+    {
+      "title": "Section name (e.g. 'Dough', 'Assembly', 'Baking') or null if only one general phase",
+      "items": ["step 1", "step 2"]
+    }
+  ]
+}
 
 Rules:
-- ingredients: each item is a single ingredient and must always contain a quantity (and unit where applicable). Never list an ingredient without a quantity; if the quantity is not explicitly stated in the content, provide a reasonable estimate or specify "to taste" / "as needed" in the recipe's language
-- steps: each item is one complete cooking instruction
+- Multi-part recipes (e.g. pizza with dough and toppings, pie with crust and filling, salad with dressing, cake with frosting): ALWAYS separate ingredients and steps into distinct sections with clear titles (e.g. "Dough", "Toppings", "Sauce", "Crust", "Filling")
+- Single-part recipes with no distinct components: use a single section with title null
+- items under ingredient_sections: each item is a single ingredient and must always contain a quantity (and unit where applicable). Never list an ingredient without a quantity; if the quantity is not explicitly stated in the content, provide a reasonable estimate or specify "to taste" / "as needed" in the recipe's language
+- items under step_sections: each item is one complete cooking instruction
 - If a field cannot be determined, use null for strings or [] for arrays
 - Output ONLY the JSON object, no other text`
 }
@@ -139,5 +163,32 @@ func parseResponse(text string) (*geminiResponse, error) {
 	if err := json.Unmarshal([]byte(text), &r); err != nil {
 		return nil, fmt.Errorf("unmarshal: %w", err)
 	}
+
+	// Reconcile ingredients and ingredient_sections
+	if len(r.IngredientSections) > 0 {
+		var flat []string
+		for _, s := range r.IngredientSections {
+			flat = append(flat, s.Items...)
+		}
+		if len(r.Ingredients) == 0 {
+			r.Ingredients = flat
+		}
+	} else if len(r.Ingredients) > 0 {
+		r.IngredientSections = []model.Section{{Items: r.Ingredients}}
+	}
+
+	// Reconcile steps and step_sections
+	if len(r.StepSections) > 0 {
+		var flat []string
+		for _, s := range r.StepSections {
+			flat = append(flat, s.Items...)
+		}
+		if len(r.Steps) == 0 {
+			r.Steps = flat
+		}
+	} else if len(r.Steps) > 0 {
+		r.StepSections = []model.Section{{Items: r.Steps}}
+	}
+
 	return &r, nil
 }

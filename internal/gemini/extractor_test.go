@@ -19,6 +19,25 @@ func TestParseResponse(t *testing.T) {
 		wantErr      bool
 	}{
 		{
+			name: "multi-section recipe (pizza dough and toppings)",
+			input: `{
+				"title": "Neapolitan Pizza",
+				"summary": "Crispy pizza with homemade dough.",
+				"ingredient_sections": [
+					{"title": "Dough", "items": ["500g flour", "325ml water", "7g yeast", "10g salt"]},
+					{"title": "Toppings", "items": ["200g tomato sauce", "250g mozzarella", "fresh basil"]}
+				],
+				"step_sections": [
+					{"title": "Dough", "items": ["Mix ingredients.", "Knead dough.", "Proof 2 hours."]},
+					{"title": "Baking", "items": ["Shape dough.", "Add toppings.", "Bake at 250C."]}
+				]
+			}`,
+			wantTitle:     "Neapolitan Pizza",
+			wantSummary:   "Crispy pizza with homemade dough.",
+			wantIngCount:  7,
+			wantStepCount: 6,
+		},
+		{
 			name: "clean JSON",
 			input: `{"title":"Spaghetti Carbonara","summary":"A classic Italian pasta dish.","ingredients":["200g spaghetti","100g guanciale","2 eggs"],"steps":["Boil pasta.","Fry guanciale.","Mix eggs with pasta."]}`,
 			wantTitle:     "Spaghetti Carbonara",

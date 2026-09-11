@@ -139,12 +139,14 @@ func (p *Pool) processRecipeWith(ctx context.Context, recipe model.Recipe, repo 
 		}
 		localImage := p.saveThumbnail(ctx, recipe.ID.String(), fetchResult.ImageURL)
 		if err := repo.UpdateExtracted(recipe.ID, repository.ExtractionResult{
-			Title:       ptrOrNil(pre.Title),
-			Summary:     ptrOrNil(pre.Summary),
-			ImageURL:    ptrOrNil(localImage),
-			SiteName:    ptrOrNil(siteName),
-			Ingredients: pre.Ingredients,
-			Steps:       pre.Steps,
+			Title:              ptrOrNil(pre.Title),
+			Summary:            ptrOrNil(pre.Summary),
+			ImageURL:           ptrOrNil(localImage),
+			SiteName:           ptrOrNil(siteName),
+			Ingredients:        pre.Ingredients,
+			Steps:              pre.Steps,
+			IngredientSections: pre.IngredientSections,
+			StepSections:       pre.StepSections,
 		}); err != nil {
 			log.Printf("worker: update extracted for %s: %v", recipe.ID, err)
 			return err
@@ -172,12 +174,14 @@ func (p *Pool) processRecipeWith(ctx context.Context, recipe model.Recipe, repo 
 
 	localImage := p.saveThumbnail(ctx, recipe.ID.String(), fetchResult.ImageURL)
 	if err := repo.UpdateExtracted(recipe.ID, repository.ExtractionResult{
-		Title:       extraction.Title,
-		Summary:     extraction.Summary,
-		ImageURL:    ptrOrNil(localImage),
-		SiteName:    ptrOrNil(siteName),
-		Ingredients: extraction.Ingredients,
-		Steps:       extraction.Steps,
+		Title:              extraction.Title,
+		Summary:            extraction.Summary,
+		ImageURL:           ptrOrNil(localImage),
+		SiteName:           ptrOrNil(siteName),
+		Ingredients:        extraction.Ingredients,
+		Steps:              extraction.Steps,
+		IngredientSections: extraction.IngredientSections,
+		StepSections:       extraction.StepSections,
 	}); err != nil {
 		log.Printf("worker: update extracted for %s: %v", recipe.ID, err)
 		return err
