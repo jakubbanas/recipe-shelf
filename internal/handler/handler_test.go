@@ -111,6 +111,7 @@ func newTestRouter(h *handler.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Get("/api/recipes", h.List)
 	r.Post("/api/recipes", h.Create)
+	r.Post("/api/recipes/upload", h.Upload)
 	r.Get("/api/recipes/{id}", h.Get)
 	r.Delete("/api/recipes/{id}", h.Delete)
 	r.Patch("/api/recipes/{id}/pin", h.TogglePin)

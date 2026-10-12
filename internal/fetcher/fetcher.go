@@ -15,6 +15,11 @@ type FetchResult struct {
 	ImageURL string
 	// SiteName is the publisher/author name.
 	SiteName string
+	// ImageData holds raw image bytes to send to Gemini instead of RawText
+	// (used for uploaded photos/screenshots).
+	ImageData []byte
+	// ImageMIMEType is the MIME type of ImageData, e.g. "image/jpeg".
+	ImageMIMEType string
 	// PreExtracted indicates the fetcher already produced structured recipe data,
 	// so the Gemini extraction step should be skipped.
 	PreExtracted bool
@@ -43,14 +48,16 @@ type Default struct {
 	video   *VideoFetcher
 	youtube *YouTubeFetcher
 	blog    *BlogFetcher
+	photo   *PhotoFetcher
 }
 
-// New creates a Default fetcher.
-func New(youtubeAPIKey string) *Default {
+// New creates a Default fetcher. mediaDir is where uploaded photos are stored.
+func New(youtubeAPIKey, mediaDir string) *Default {
 	return &Default{
 		video:   &VideoFetcher{},
 		youtube: NewYouTubeFetcher(youtubeAPIKey),
 		blog:    &BlogFetcher{},
+		photo:   &PhotoFetcher{mediaDir: mediaDir},
 	}
 }
 
@@ -63,6 +70,8 @@ func (f *Default) Fetch(ctx context.Context, recipe model.Recipe) (FetchResult, 
 		return f.video.Fetch(ctx, recipe)
 	case model.SourceBlog:
 		return f.blog.Fetch(ctx, recipe)
+	case model.SourcePhoto:
+		return f.photo.Fetch(ctx, recipe)
 	default:
 		return FetchResult{}, fmt.Errorf("unsupported source type: %s", recipe.SourceType)
 	}

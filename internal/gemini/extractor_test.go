@@ -135,3 +135,12 @@ func TestExtract_MissingAPIKey(t *testing.T) {
 		t.Errorf("expected error to mention GEMINI_API_KEY, got: %v", err)
 	}
 }
+
+func TestBuildImagePrompt(t *testing.T) {
+	prompt := buildImagePrompt()
+	for _, want := range []string{"image", "ingredient_sections", "step_sections", "must always contain a quantity"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("image prompt does not contain %q", want)
+		}
+	}
+}

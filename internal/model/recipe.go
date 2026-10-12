@@ -28,6 +28,7 @@ const (
 	SourceYouTube   SourceType = "youtube"
 	SourceFacebook  SourceType = "facebook"
 	SourceBlog      SourceType = "blog"
+	SourcePhoto     SourceType = "photo"
 )
 
 type Recipe struct {

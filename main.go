@@ -44,6 +44,7 @@ func main() {
 
 	repo := repository.New(database)
 	h := handler.New(repo)
+	h.SetMediaDir(cfg.MediaDir)
 
 	// Set up HTTP router.
 	r := chi.NewRouter()
@@ -54,6 +55,7 @@ func main() {
 	r.Route("/api/recipes", func(r chi.Router) {
 		r.Get("/", h.List)
 		r.Post("/", h.Create)
+		r.Post("/upload", h.Upload)
 		r.Get("/{id}", h.Get)
 		r.Delete("/{id}", h.Delete)
 		r.Patch("/{id}/pin", h.TogglePin)
@@ -83,7 +85,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	f := fetcher.New(cfg.YouTubeAPIKey)
+	f := fetcher.New(cfg.YouTubeAPIKey, cfg.MediaDir)
 	e := gemini.New(cfg.GeminiAPIKey)
 	pool := worker.New(repo, f, e, cfg.WorkerCount, cfg.MediaDir)
 	pool.Start(ctx)

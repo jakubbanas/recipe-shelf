@@ -219,6 +219,20 @@
       line-height: 1.45;
       margin-bottom: 16px;
     }
+    .modal-or {
+      margin: 12px 0;
+      font-size: 12px;
+      color: var(--text-3);
+      text-align: center;
+    }
+    .photo-btn {
+      display: block;
+      width: 100%;
+      text-align: center;
+      cursor: pointer;
+    }
+    .photo-btn.is-disabled { opacity: .5; cursor: not-allowed; pointer-events: none; }
+    .photo-btn input { display: none; }
     .modal-actions {
       display: flex;
       align-items: center;
@@ -789,7 +803,7 @@
           <template x-if="!q">
             <div>
               <p class="empty-ttl">No recipes yet</p>
-              <p class="empty-sub">Save recipes from Instagram, YouTube, Facebook, or food blogs.</p>
+              <p class="empty-sub">Save recipes from Instagram, YouTube, Facebook, food blogs, or photos.</p>
               <button type="button" class="btn-primary" style="margin-top:14px" @click="openAddModal()">
                 + Add your first recipe
               </button>
@@ -814,7 +828,7 @@
                     </svg>
                   </button>
                 </div>
-                <p class="card-title" x-text="rec.title || hostname(rec.url)"></p>
+                <p class="card-title" x-text="rec.title || fallbackTitle(rec)"></p>
                 <p x-show="rec.summary" class="card-summary" x-text="rec.summary"></p>
                 <p class="card-date" x-text="formatDate(rec.created_at)"></p>
               </div>
@@ -890,7 +904,7 @@
                 </svg>
               </button>
             </div>
-            <h1 x-text="recipe?.title || hostname(recipe?.url || '')"></h1>
+            <h1 x-text="recipe?.title || fallbackTitle(recipe)"></h1>
             <p x-show="recipe?.summary" class="rsummary" x-text="recipe?.summary"></p>
             <a :href="recipe?.url" class="rlink" target="_blank" rel="noopener noreferrer">View original ↗</a>
           </div>
@@ -1047,6 +1061,7 @@
     class="modal-backdrop"
     @click.self="closeAddModal()"
     @keydown.escape.window="if (showAddModal) closeAddModal()"
+    @paste.window="if (showAddModal) pastePhoto($event)"
     role="dialog"
     aria-modal="true"
     aria-labelledby="add-modal-ttl"
@@ -1061,7 +1076,7 @@
           </svg>
         </button>
       </div>
-      <p class="modal-desc">Paste a link from Instagram, YouTube, Facebook, or any food blog.</p>
+      <p class="modal-desc">Paste a link from Instagram, YouTube, Facebook, or any food blog — or upload a photo or screenshot of a recipe.</p>
       <form @submit.prevent="addRecipe()">
         <input
           x-ref="urlInput"
@@ -1075,6 +1090,17 @@
           :disabled="adding"
           required
         >
+        <p class="modal-or">or</p>
+        <label class="btn-ghost photo-btn" :class="{'is-disabled': adding}">
+          Upload photo or screenshot
+          <input
+            x-ref="photoInput"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            @change="uploadPhoto($event.target.files[0]); $event.target.value = ''"
+            :disabled="adding"
+          >
+        </label>
         <p x-show="addError" class="form-err" x-text="addError"></p>
         <div class="modal-actions">
           <button type="button" class="btn-ghost" @click="closeAddModal()" :disabled="adding">Cancel</button>
@@ -1378,6 +1404,48 @@
         }
       },
 
+      // Accepts an image pasted from the clipboard while the add modal is open.
+      pastePhoto(e) {
+        const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+        if (!item) return;
+        e.preventDefault();
+        this.uploadPhoto(item.getAsFile());
+      },
+
+      async uploadPhoto(file) {
+        if (!file || this.adding) return;
+        if (file.size > 10 * 1024 * 1024) {
+          this.addError = 'Image is too large (max 10 MB).';
+          return;
+        }
+
+        this.adding = true;
+        this.addError = null;
+
+        try {
+          const body = new FormData();
+          body.append('image', file);
+          const res = await fetch('/api/recipes/upload', { method: 'POST', body });
+          // A reverse proxy may reject large bodies with a non-JSON page.
+          if (res.status === 413) {
+            this.addError = 'Image is too large.';
+            return;
+          }
+          const data = await res.json();
+          if (res.status === 201 || res.status === 409) {
+            this.newUrl = '';
+            this.showAddModal = false;
+            this.openDetail(data.id);
+          } else {
+            this.addError = data.error || 'Something went wrong.';
+          }
+        } catch {
+          this.addError = 'Could not connect to server.';
+        } finally {
+          this.adding = false;
+        }
+      },
+
       // ── Detail ────────────────────────────────────────────────────────────────
       async openDetail(id, push = true) {
         this._stopPoll();
@@ -1513,7 +1581,13 @@
       authorName(rec) {
         if (!rec) return '';
         if (rec.site_name && rec.site_name.trim()) return rec.site_name.trim();
+        if (rec.source_type === 'photo') return '';
         return this.hostname(rec.url || '');
+      },
+
+      fallbackTitle(rec) {
+        if (!rec) return '';
+        return rec.source_type === 'photo' ? 'Photo recipe' : this.hostname(rec.url || '');
       },
 
       hostname(url) {

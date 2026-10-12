@@ -34,6 +34,17 @@ What matters to the user:
 - the recipe appears in the app immediately after submission
 - the user is taken straight to that recipe’s detail page
 
+### 1a. Add a recipe from a photo or screenshot
+
+Users can upload a photo or screenshot of a recipe (e.g. a cookbook page, handwritten card, or social media post) from the add dialog, or paste an image from the clipboard while the dialog is open.
+
+What matters to the user:
+
+- JPEG, PNG, and WebP images up to 10 MB are accepted
+- the recipe appears immediately and is processed like a link-based recipe
+- uploading the exact same image again reopens the existing recipe
+- "View original" opens the uploaded image
+
 ### 2. Support for two source types
 
 The current product recognizes two practical source categories:
@@ -160,7 +171,7 @@ The current project does **not** include:
 - printing or export features
 - nutrition tracking
 - timers, servings scaling, or unit conversion
-- importing from photos, screenshots, PDFs, videos, or pasted plain text
+- importing from PDFs, videos, or pasted plain text (photos and screenshots are supported, see 1a)
 - broad support for any web page outside the current Instagram/blog focus
 
 ## User stories

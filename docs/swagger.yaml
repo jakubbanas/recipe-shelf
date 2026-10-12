@@ -31,6 +31,10 @@ definitions:
         type: string
       image_url:
         type: string
+      ingredient_sections:
+        items:
+          $ref: '#/definitions/model.Section'
+        type: array
       ingredients:
         items:
           type: string
@@ -43,6 +47,10 @@ definitions:
         type: string
       status:
         type: string
+      step_sections:
+        items:
+          $ref: '#/definitions/model.Section'
+        type: array
       steps:
         items:
           type: string
@@ -54,6 +62,20 @@ definitions:
       updated_at:
         type: string
       url:
+        type: string
+    type: object
+  handler.VersionResponse:
+    properties:
+      ytdlp:
+        type: string
+    type: object
+  model.Section:
+    properties:
+      items:
+        items:
+          type: string
+        type: array
+      title:
         type: string
     type: object
 host: localhost:8080
@@ -233,4 +255,56 @@ paths:
       summary: Retry or re-process recipe extraction
       tags:
       - recipes
+  /recipes/upload:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Recipe photo or screenshot (JPEG, PNG, or WebP, max 10 MB)
+        in: formData
+        name: image
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/handler.RecipeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Same image already uploaded
+          schema:
+            $ref: '#/definitions/handler.RecipeResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Add a recipe from a photo or screenshot
+      tags:
+      - recipes
+  /version:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.VersionResponse'
+      summary: Get system and tooling versions
+      tags:
+      - system
 swagger: "2.0"

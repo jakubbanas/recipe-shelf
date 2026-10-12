@@ -1,8 +1,13 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -213,4 +218,32 @@ type mockExtractor struct {
 
 func (m *mockExtractor) Extract(_ context.Context, _ fetcher.FetchResult) (gemini.ExtractionResult, error) {
 	return m.result, m.err
+}
+
+func TestProcessOne_PhotoSavesThumbnailFromData(t *testing.T) {
+	repo := newStubRepo()
+	recipe := makeRecipe(model.SourcePhoto)
+	repo.enqueue(recipe)
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+
+	title := "Photo Recipe"
+	mf := &mockFetcher{result: fetcher.FetchResult{ImageData: buf.Bytes(), ImageMIMEType: "image/png"}}
+	me := &mockExtractor{result: gemini.ExtractionResult{Title: &title}}
+
+	mediaDir := t.TempDir()
+	p := &Pool{fetcher: mf, extractor: me, mediaDir: mediaDir}
+	if err := p.processOneWith(context.Background(), repo); err != nil {
+		t.Fatalf("processOne: %v", err)
+	}
+
+	if got := repo.statusOf(recipe.ID); got != model.StatusReady {
+		t.Errorf("status: got %q, want %q", got, model.StatusReady)
+	}
+	if _, err := os.Stat(filepath.Join(mediaDir, recipe.ID.String()+".jpg")); err != nil {
+		t.Errorf("thumbnail not written: %v", err)
+	}
 }

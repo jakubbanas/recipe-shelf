@@ -74,8 +74,16 @@ func (e *GeminiExtractor) Extract(ctx context.Context, fetch fetcher.FetchResult
 	m := client.GenerativeModel(geminiModel)
 	m.SetTemperature(0)
 
-	prompt := buildPrompt(fetch.RawText)
-	resp, err := m.GenerateContent(ctx, genai.Text(prompt))
+	var parts []genai.Part
+	if len(fetch.ImageData) > 0 {
+		parts = []genai.Part{
+			genai.Blob{MIMEType: fetch.ImageMIMEType, Data: fetch.ImageData},
+			genai.Text(buildImagePrompt()),
+		}
+	} else {
+		parts = []genai.Part{genai.Text(buildPrompt(fetch.RawText))}
+	}
+	resp, err := m.GenerateContent(ctx, parts...)
 	if err != nil {
 		return ExtractionResult{}, fmt.Errorf("gemini generate: %w", err)
 	}
@@ -105,7 +113,20 @@ Extract recipe information from the following content and return ONLY valid JSON
 Content:
 ` + content + `
 
-Return JSON with this exact structure:
+` + outputSpec
+}
+
+func buildImagePrompt() string {
+	return `You are a recipe extraction assistant.
+The attached image is a photo or screenshot of a recipe (e.g. a cookbook page, handwritten card, or social media post).
+Read all recipe text visible in the image and return ONLY valid JSON.
+If the image does not contain a recipe, return null title and empty arrays.
+
+` + outputSpec
+}
+
+// outputSpec describes the JSON structure and extraction rules shared by all prompts.
+const outputSpec = `Return JSON with this exact structure:
 {
   "title": "string or null",
   "summary": "one sentence description or null",
@@ -130,7 +151,6 @@ Rules:
 - items under step_sections: each item is one complete cooking instruction
 - If a field cannot be determined, use null for strings or [] for arrays
 - Output ONLY the JSON object, no other text`
-}
 
 func responseText(resp *genai.GenerateContentResponse) string {
 	if resp == nil || len(resp.Candidates) == 0 {

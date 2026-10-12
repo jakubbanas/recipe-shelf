@@ -1,6 +1,7 @@
 package thumbnail
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"image"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp" // register WebP decoder for image.Decode
 )
 
 const (
@@ -31,6 +33,20 @@ func Save(ctx context.Context, imageURL, destPath string) error {
 		return fmt.Errorf("download: %w", err)
 	}
 
+	return saveImage(img, destPath)
+}
+
+// SaveData is like Save but takes raw image bytes (e.g. an uploaded photo)
+// instead of downloading from a URL.
+func SaveData(data []byte, destPath string) error {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("decode: %w", err)
+	}
+	return saveImage(img, destPath)
+}
+
+func saveImage(img image.Image, destPath string) error {
 	scaled := scale(img, maxDimension)
 
 	if err := writeJPEG(scaled, destPath); err != nil {

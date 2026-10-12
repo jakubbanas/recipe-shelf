@@ -115,6 +115,67 @@ const docTemplate = `{
                 }
             }
         },
+        "/recipes/upload": {
+            "post": {
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "recipes"
+                ],
+                "summary": "Add a recipe from a photo or screenshot",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "Recipe photo or screenshot (JPEG, PNG, or WebP, max 10 MB)",
+                        "name": "image",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/handler.RecipeResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Same image already uploaded",
+                        "schema": {
+                            "$ref": "#/definitions/handler.RecipeResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/recipes/{id}": {
             "get": {
                 "produces": [
@@ -275,6 +336,25 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/version": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "Get system and tooling versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.VersionResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -326,6 +406,12 @@ const docTemplate = `{
                 "image_url": {
                     "type": "string"
                 },
+                "ingredient_sections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.Section"
+                    }
+                },
                 "ingredients": {
                     "type": "array",
                     "items": {
@@ -344,6 +430,12 @@ const docTemplate = `{
                 "status": {
                     "type": "string"
                 },
+                "step_sections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.Section"
+                    }
+                },
                 "steps": {
                     "type": "array",
                     "items": {
@@ -360,6 +452,28 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "handler.VersionResponse": {
+            "type": "object",
+            "properties": {
+                "ytdlp": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.Section": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
                     "type": "string"
                 }
             }

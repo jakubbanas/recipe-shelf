@@ -137,7 +137,7 @@ func (p *Pool) processRecipeWith(ctx context.Context, recipe model.Recipe, repo 
 		if siteName == "" {
 			siteName = fallbackHostname(recipe.URL)
 		}
-		localImage := p.saveThumbnail(ctx, recipe.ID.String(), fetchResult.ImageURL)
+		localImage := p.saveThumbnail(ctx, recipe.ID.String(), fetchResult)
 		if err := repo.UpdateExtracted(recipe.ID, repository.ExtractionResult{
 			Title:              ptrOrNil(pre.Title),
 			Summary:            ptrOrNil(pre.Summary),
@@ -172,7 +172,7 @@ func (p *Pool) processRecipeWith(ctx context.Context, recipe model.Recipe, repo 
 		siteName = fallbackHostname(recipe.URL)
 	}
 
-	localImage := p.saveThumbnail(ctx, recipe.ID.String(), fetchResult.ImageURL)
+	localImage := p.saveThumbnail(ctx, recipe.ID.String(), fetchResult)
 	if err := repo.UpdateExtracted(recipe.ID, repository.ExtractionResult{
 		Title:              extraction.Title,
 		Summary:            extraction.Summary,
@@ -199,11 +199,12 @@ func fallbackHostname(rawURL string) string {
 	return strings.TrimPrefix(u.Hostname(), "www.")
 }
 
-// saveThumbnail downloads and converts the image at imageURL to a local WebP
-// file under p.mediaDir. It returns the local URL path (/media/<id>.webp) on
-// success, or an empty string on failure or when imageURL is empty.
-func (p *Pool) saveThumbnail(ctx context.Context, id, imageURL string) string {
-	if imageURL == "" || p.mediaDir == "" {
+// saveThumbnail converts the fetched image (downloaded from fetch.ImageURL, or
+// taken from fetch.ImageData for uploads) to a local JPEG file under
+// p.mediaDir. It returns the local URL path (/media/<id>.jpg) on success, or an
+// empty string on failure or when there is no image.
+func (p *Pool) saveThumbnail(ctx context.Context, id string, fetch fetcher.FetchResult) string {
+	if (fetch.ImageURL == "" && len(fetch.ImageData) == 0) || p.mediaDir == "" {
 		return ""
 	}
 	if err := os.MkdirAll(p.mediaDir, 0o755); err != nil {
@@ -211,7 +212,13 @@ func (p *Pool) saveThumbnail(ctx context.Context, id, imageURL string) string {
 		return ""
 	}
 	destPath := filepath.Join(p.mediaDir, fmt.Sprintf("%s.jpg", id))
-	if err := thumbnail.Save(ctx, imageURL, destPath); err != nil {
+	var err error
+	if len(fetch.ImageData) > 0 {
+		err = thumbnail.SaveData(fetch.ImageData, destPath)
+	} else {
+		err = thumbnail.Save(ctx, fetch.ImageURL, destPath)
+	}
+	if err != nil {
 		log.Printf("worker: thumbnail save for %s: %v", id, err)
 		return ""
 	}

@@ -28,11 +28,17 @@ type Repo interface {
 type Handler struct {
 	repo           Repo
 	ytdlpVersionFn func() string
+	mediaDir       string
 }
 
 // New creates a Handler with the given repository.
 func New(repo Repo) *Handler {
 	return &Handler{repo: repo}
+}
+
+// SetMediaDir sets the directory where uploaded photos are stored.
+func (h *Handler) SetMediaDir(dir string) {
+	h.mediaDir = dir
 }
 
 // ListResponse is the JSON envelope for recipe lists.
