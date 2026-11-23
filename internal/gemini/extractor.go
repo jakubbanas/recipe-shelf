@@ -8,14 +8,68 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/generative-ai-go/genai"
-	"google.golang.org/api/option"
+	"google.golang.org/genai"
 
 	"recipe-shelf/internal/fetcher"
 	"recipe-shelf/internal/model"
 )
 
-const geminiModel = "gemini-flash-latest"
+const geminiModel = "gemini-4-hydrogen"
+
+var recipeSchema = &genai.Schema{
+	Type: genai.TypeObject,
+	Properties: map[string]*genai.Schema{
+		"title": {
+			Type:        genai.TypeString,
+			Nullable:    genai.Ptr(true),
+			Description: "Recipe title, or null if not a recipe.",
+		},
+		"summary": {
+			Type:        genai.TypeString,
+			Nullable:    genai.Ptr(true),
+			Description: "One sentence description, or null if unavailable.",
+		},
+		"ingredient_sections": {
+			Type: genai.TypeArray,
+			Items: &genai.Schema{
+				Type: genai.TypeObject,
+				Properties: map[string]*genai.Schema{
+					"title": {
+						Type:        genai.TypeString,
+						Nullable:    genai.Ptr(true),
+						Description: "Section name (e.g. 'Dough', 'Toppings', 'Sauce') or null if only one general component.",
+					},
+					"items": {
+						Type:        genai.TypeArray,
+						Items:       &genai.Schema{Type: genai.TypeString},
+						Description: "Single ingredients, each including a quantity and unit where applicable.",
+					},
+				},
+				Required: []string{"items"},
+			},
+		},
+		"step_sections": {
+			Type: genai.TypeArray,
+			Items: &genai.Schema{
+				Type: genai.TypeObject,
+				Properties: map[string]*genai.Schema{
+					"title": {
+						Type:        genai.TypeString,
+						Nullable:    genai.Ptr(true),
+						Description: "Section name (e.g. 'Dough', 'Assembly', 'Baking') or null if only one general phase.",
+					},
+					"items": {
+						Type:        genai.TypeArray,
+						Items:       &genai.Schema{Type: genai.TypeString},
+						Description: "Complete cooking instruction steps.",
+					},
+				},
+				Required: []string{"items"},
+			},
+		},
+	},
+	Required: []string{"title", "summary", "ingredient_sections", "step_sections"},
+}
 
 // ExtractionResult is the structured output from Gemini.
 type ExtractionResult struct {
@@ -65,30 +119,38 @@ func (e *GeminiExtractor) Extract(ctx context.Context, fetch fetcher.FetchResult
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	client, err := genai.NewClient(ctx, option.WithAPIKey(e.apiKey))
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		APIKey:  e.apiKey,
+		Backend: genai.BackendGeminiAPI,
+	})
 	if err != nil {
 		return ExtractionResult{}, fmt.Errorf("gemini client: %w", err)
 	}
-	defer client.Close()
 
-	m := client.GenerativeModel(geminiModel)
-	m.SetTemperature(0)
-
-	var parts []genai.Part
+	var parts []*genai.Part
 	if len(fetch.ImageData) > 0 {
-		parts = []genai.Part{
-			genai.Blob{MIMEType: fetch.ImageMIMEType, Data: fetch.ImageData},
-			genai.Text(buildImagePrompt()),
+		parts = []*genai.Part{
+			genai.NewPartFromBytes(fetch.ImageData, fetch.ImageMIMEType),
+			genai.NewPartFromText(buildImagePrompt()),
 		}
 	} else {
-		parts = []genai.Part{genai.Text(buildPrompt(fetch.RawText))}
+		parts = []*genai.Part{genai.NewPartFromText(buildPrompt(fetch.RawText))}
 	}
-	resp, err := m.GenerateContent(ctx, parts...)
+	contents := []*genai.Content{genai.NewContentFromParts(parts, genai.RoleUser)}
+
+	resp, err := client.Models.GenerateContent(ctx, geminiModel, contents, &genai.GenerateContentConfig{
+		Temperature:      genai.Ptr(float32(0)),
+		ResponseMIMEType: "application/json",
+		ResponseSchema:   recipeSchema,
+	})
 	if err != nil {
 		return ExtractionResult{}, fmt.Errorf("gemini generate: %w", err)
 	}
 
-	text := responseText(resp)
+	var text string
+	if resp != nil {
+		text = resp.Text()
+	}
 	parsed, err := parseResponse(text)
 	if err != nil {
 		return ExtractionResult{}, fmt.Errorf("gemini parse: %w (raw: %.200s)", err, text)
@@ -151,23 +213,6 @@ Rules:
 - items under step_sections: each item is one complete cooking instruction
 - If a field cannot be determined, use null for strings or [] for arrays
 - Output ONLY the JSON object, no other text`
-
-func responseText(resp *genai.GenerateContentResponse) string {
-	if resp == nil || len(resp.Candidates) == 0 {
-		return ""
-	}
-	c := resp.Candidates[0]
-	if c.Content == nil {
-		return ""
-	}
-	var parts []string
-	for _, p := range c.Content.Parts {
-		if t, ok := p.(genai.Text); ok {
-			parts = append(parts, string(t))
-		}
-	}
-	return strings.Join(parts, "")
-}
 
 func parseResponse(text string) (*geminiResponse, error) {
 	text = strings.TrimSpace(text)

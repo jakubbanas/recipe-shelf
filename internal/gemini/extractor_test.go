@@ -144,3 +144,14 @@ func TestBuildImagePrompt(t *testing.T) {
 		}
 	}
 }
+
+func TestRecipeSchema(t *testing.T) {
+	if geminiModel != "gemini-4-hydrogen" {
+		t.Fatalf("geminiModel = %q, want gemini-4-hydrogen", geminiModel)
+	}
+	for _, field := range []string{"title", "summary", "ingredient_sections", "step_sections"} {
+		if _, ok := recipeSchema.Properties[field]; !ok {
+			t.Errorf("recipeSchema missing property %q", field)
+		}
+	}
+}
